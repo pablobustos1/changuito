@@ -14,7 +14,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | Paso | Contenido | Estado |
 |---|---|---|
 | 0 | Andamiaje del proyecto y conexión a la base | ✅ Completo |
-| 1 | Entidades sin dependencias | Pendiente |
+| 1 | Entidades sin dependencias | ✅ Completo |
 | 2 | Entidades con dependencias | Pendiente |
 | 3 | Repositories (patrón Repository) | Pendiente |
 | 4 | DTOs (patrón DTO) | Pendiente |
@@ -76,6 +76,47 @@ La consigna establece como condición fundamental que la solución no quede atad
 una ejecución local. Por eso host, puerto, credenciales, puerto del servidor y
 orígenes CORS se leen de variables de entorno con default para localhost. Mover el
 servidor a otra máquina es cambiar variables, no recompilar.
+
+### Estrategia de nombres físicos del ORM
+
+`spring.jpa.hibernate.naming.physical-strategy=PhysicalNamingStrategyStandardImpl`.
+
+Spring Boot usa por defecto `CamelCaseToUnderscoresNamingStrategy`, que convierte
+los nombres a snake_case y minúsculas — y lo hace **también con los nombres
+declarados a mano**. Con esa estrategia, `@Table(name = "CATEGORIA")` termina
+buscando una tabla `categoria` y `@Column(name = "idCategoria")` una columna
+`id_categoria`. Ninguna de las dos existe.
+
+Se detectó ejecutando una validación de esquema, que falló con
+`Schema-validation: missing table [categoria]`. MySQL sobre Linux distingue
+mayúsculas en los nombres de tabla, así que `categoria` y `CATEGORIA` no son la
+misma cosa.
+
+La estrategia estándar usa los nombres textualmente, que es lo que corresponde
+cuando el esquema ya existe y las entidades se mapean contra él. Es el caso
+clásico de "mala utilización del ORM": el framework tenía una convención propia
+y la imponía por encima de lo declarado.
+
+### Sin Lombok
+
+Las entidades llevan sus constructores, getters y setters escritos. Lombok los
+generaría en tiempo de compilación, pero entonces no estarían en el código: en
+una evaluación donde hay que explicar la responsabilidad de cada clase y
+modificar código en vivo, conviene que todo lo que el programa hace esté a la
+vista.
+
+### Asociaciones en un solo sentido
+
+`DISEÑO.md` §3 define las relaciones con flecha: `Producto[*] → Categoria[1]`,
+`Usuario[*] → Rol[1]`. La flecha marca quién conoce a quién. Por eso `Categoria`
+no tiene una colección de productos ni `Rol` una de usuarios: la clave foránea
+vive del lado que apunta, y ninguna regla de negocio necesita recorrer la
+relación al revés.
+
+Una relación bidireccional obliga a mantener los dos lados sincronizados a mano
+y es una fuente habitual de bugs y de consultas N+1. Solo se declaran los
+`@OneToMany` de las tres composiciones (Carrito, Pedido, PedidoProveedor con sus
+detalles), donde el padre sí necesita gobernar el ciclo de vida de los hijos.
 
 ### Desajustes conocidos entre documentos y esquema
 
@@ -165,3 +206,70 @@ demostrar.
 
 El documento OpenAPI sale con `"paths": {}` porque todavía no hay ningún
 `@RestController`. Es lo esperado en este paso.
+
+---
+
+## Paso 1 — Entidades sin dependencias
+
+### Qué se hizo
+
+Las cuatro entidades que no tienen ninguna clave foránea: `Rol`, `Categoria`,
+`Proveedor` y `MedioPago`. Corresponden al bloque 1 de `schema_almacen.sql`.
+
+Van primero porque todo lo demás las referencia: `Usuario` necesita `Rol`,
+`Producto` necesita `Categoria`, `Pedido` necesita `MedioPago` y tanto
+`ProductoProveedor` como `PedidoProveedor` necesitan `Proveedor`.
+
+### Archivos creados
+
+| Clase | Tabla | Responsabilidad |
+|---|---|---|
+| `model/Rol.java` | `ROL` | Rol del usuario: Cliente o Administrador (`CONTEXTO_NEGOCIO.md` §2) |
+| `model/Categoria.java` | `CATEGORIA` | Agrupa productos para filtrar el catálogo (`CONTEXTO_NEGOCIO.md` §3.2) |
+| `model/Proveedor.java` | `PROVEEDOR` | Quien abastece al almacén (`CONTEXTO_NEGOCIO.md` §4) |
+| `model/MedioPago.java` | `MEDIOPAGO` | Medio con el que se abona un pedido (`CONTEXTO_NEGOCIO.md` §3.5) |
+
+### Archivo modificado
+
+`application.properties` — se agregó la estrategia de nombres físicos. Ver
+Decisiones transversales.
+
+### Anotaciones utilizadas
+
+| Anotación | Qué hace |
+|---|---|
+| `@Entity` | Marca la clase como persistente. Hibernate la registra en el contexto y la incluye en la validación de esquema |
+| `@Table(name = "...")` | Vincula la clase con su tabla. Necesario porque las tablas están en mayúsculas y la clase no |
+| `@Id` | Declara la clave primaria |
+| `@GeneratedValue(strategy = IDENTITY)` | El valor lo genera la base con `AUTO_INCREMENT`. Hibernate lo lee después del `INSERT`, no lo calcula |
+| `@Column(name, nullable, length)` | Mapea el atributo a su columna y replica en el código las restricciones que ya tiene el esquema |
+
+Sobre `IDENTITY` frente a las otras estrategias: `AUTO` dejaría que Hibernate
+elija, y en MySQL suele terminar usando una tabla de secuencias que este esquema
+no tiene. `IDENTITY` es la que se corresponde con el `AUTO_INCREMENT` del script.
+
+El tipo de la clave es `Integer` y no `int` para que una entidad todavía no
+persistida tenga el id en `null` en vez de en `0`, que es un valor válido
+indistinguible de "sin asignar". Además `JpaRepository<Rol, Integer>`
+(`DISEÑO.md` §5.1) necesita un tipo objeto.
+
+`telefono` se mapea como texto y no como número: puede llevar prefijo, guiones o
+un cero inicial que un entero perdería, y nunca se opera aritméticamente con él.
+
+### Verificación
+
+Se ejecutó la aplicación con `spring.jpa.hibernate.ddl-auto=validate`, que hace
+que Hibernate compare cada entidad contra su tabla real y falle si algo no
+coincide.
+
+| Intento | Resultado |
+|---|---|
+| Con la estrategia de nombres por defecto | ❌ `Schema-validation: missing table [categoria]` |
+| Con `PhysicalNamingStrategyStandardImpl` | ✅ `Started AlmacenApplication in 5.283 seconds` |
+
+El segundo arranque significa que las cuatro entidades, sus ocho columnas y sus
+cuatro claves primarias coinciden exactamente con el esquema.
+
+La validación se corrió pasando la propiedad por línea de comandos, sin tocar el
+archivo: `application.properties` sigue en `ddl-auto=none`. El esquema quedó en
+14 tablas, sin cambios.
