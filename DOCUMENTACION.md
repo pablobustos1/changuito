@@ -21,7 +21,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 5 | Manejo de errores y validación | ✅ Completo |
 | 6 | CRUD de Categoria y Proveedor | ✅ Completo |
 | 7 | Usuario y login | ✅ Completo |
-| 8 | Producto: ABM, catálogo y stock | Pendiente |
+| 8 | Producto: ABM, catálogo y stock | ✅ Completo |
 | 9 | Carrito: agregar, quitar, total | Pendiente |
 | 10 | Confirmación de pedido y descuento de stock | Pendiente |
 | 11 | Datos semilla | Pendiente |
@@ -894,3 +894,95 @@ Comprobaciones con el servidor levantado:
 - Lo guardado en la columna fue
   `$2a$10$msZxoC4JsE2m.7H.aR8JkO/p6GiE0F1X6nSFpIRTcFhS7M1.m960i`, no la
   contraseña.
+
+---
+
+## Paso 8 — Producto: ABM, catálogo y stock
+
+### Qué se hizo
+
+`ProductoService` y `ProductoController`. Cubre tres casos de uso de la entrega:
+ver productos, agregar/modificar/sacar productos, y visualizar stock.
+
+### Endpoints
+
+| Método | Ruta | Para quién |
+|---|---|---|
+| GET | `/productos?idCategoria=` | Cliente — solo disponibles |
+| GET | `/productos/todos` | Admin — incluidos los dados de baja |
+| GET | `/productos/buscar?nombre=` | Búsqueda parcial |
+| GET | `/productos/stock?umbral=5` | Admin — stock bajo o agotado |
+| GET | `/productos/{id}` | |
+| POST | `/productos` | 201 + `Location` |
+| PUT | `/productos/{id}` | El `stockActual` del cuerpo se ignora |
+| DELETE | `/productos/{id}` | 204 — baja lógica |
+| PATCH | `/productos/{id}/activar` | 409 si no tiene stock |
+
+### Catálogo y vista de admin son dos rutas, no un flag
+
+El cliente ve `/productos`; el administrador, `/productos/todos`. Podrían ser un
+query param, pero son dos vistas con propósito distinto y el cliente no debería
+poder pedir la del administrador cambiando un parámetro en la URL.
+
+En `Proveedor` sí se usó un flag (`incluirInactivos`) porque ahí **las dos vistas
+son del administrador**: no hay un consumidor externo del que separarlas.
+
+### Las tres reglas de `DISEÑO.md` §4
+
+**1. El stock no se edita por endpoint.** `ProductoRequest` trae `stockActual`
+porque el mismo record sirve para el alta, pero el `PUT` lo descarta. Si se
+pudiera editar a mano, el número y los `MovimientoStock` contarían historias
+distintas y la auditoría dejaría de servir. Hay un test que manda `9999` y
+verifica que el stock siga en `7`.
+
+**2. La baja es lógica.** Los `DetallePedido` de comprobantes ya emitidos apuntan
+al producto: borrarlo los dejaría huérfanos, y un comprobante tiene que poder
+reimprimirse años después.
+
+**3. Al llegar a cero, deja de estar disponible.** Implementado en
+`descontarStock`.
+
+### `descontarStock` vive en `ProductoService`
+
+Lo va a invocar `PedidoService` al confirmar una compra, pero la regla vive acá.
+Si la resta estuviera repartida entre los Services que necesitan tocar el stock,
+habría que acordarse de aplicar en cada uno la condición "al llegar a cero se
+despublica". Centralizándola, es imposible olvidarla.
+
+Implementa dos reglas de `CONTEXTO_NEGOCIO.md`: §6, el stock nunca queda
+negativo —se valida antes de restar—, y §5 Evento 2, al llegar a cero el producto
+se marca como no disponible.
+
+### Dos reglas propias
+
+**Un producto creado con stock 0 nace no disponible.** No tendría sentido
+publicarlo para que falle recién al confirmar la compra.
+
+**No se puede reactivar un producto sin stock.** Mismo razonamiento: quedaría
+visible en el catálogo y la compra fallaría. Cuando entre mercadería, vuelve
+solo.
+
+### Verificación
+
+```
+Tests run: 14, Failures: 0, Errors: 0   (unitarios)
+Tests run: 35, Failures: 0, Errors: 0   (integración)
+BUILD SUCCESS
+```
+
+Dieciséis tests nuevos en `ProductoIT`. Los que sostienen las reglas:
+
+| Test | Qué prueba |
+|---|---|
+| `catalogoOcultaNoDisponibles` | Un producto dado de baja no aparece en el catálogo |
+| `adminVeTodos` | Pero sí en `/productos/todos` |
+| `actualizarIgnoraElStock` | Se manda `9999` en el `PUT`; el stock sigue en `7` |
+| `bajaLogica` | Desaparece del catálogo **y la fila sigue existiendo** en la base |
+| `productoSinStockNaceOculto` | Alta con stock 0 → `disponible: false` |
+| `noSePublicaSinStock` | Reactivar sin stock → 409 |
+| `alLlegarACeroSeDespublica` | Descontar 3 de 3 → stock 0 y `disponible: false` |
+| `quedandoStockSigueDisponible` | Descontar 4 de 10 → stock 6, sigue publicado |
+| `elStockNuncaQuedaNegativo` | Pedir 5 de 3 → excepción con `faltante: 2`, **y el stock queda en 3** |
+
+El último verifica algo que se pasa por alto fácil: que al rechazar la operación
+el stock no haya quedado a medio modificar.
