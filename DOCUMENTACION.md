@@ -16,6 +16,22 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 0 | Andamiaje del proyecto y conexión a la base | ✅ Completo |
 | 1 | Entidades sin dependencias | ✅ Completo |
 | 2 | Entidades con dependencias | ✅ Completo |
+| 3 | Repositories (patrón Repository) | ✅ Completo |
+| 4 | DTOs | Pendiente |
+| 5 | Manejo de errores y validación | Pendiente |
+| 6 | CRUD de Categoria y Proveedor | Pendiente |
+| 7 | Usuario y login | Pendiente |
+| 8 | Producto: ABM, catálogo y stock | Pendiente |
+| 9 | Carrito: agregar, quitar, total | Pendiente |
+| 10 | Confirmación de pedido y descuento de stock | Pendiente |
+| 11 | Datos semilla | Pendiente |
+| 12 | Menú de consola | Pendiente |
+| 13 | Colección Postman y documentación final | Pendiente |
+
+---|---|---|
+| 0 | Andamiaje del proyecto y conexión a la base | ✅ Completo |
+| 1 | Entidades sin dependencias | ✅ Completo |
+| 2 | Entidades con dependencias | ✅ Completo |
 | 3 | Repositories (patrón Repository) | Pendiente |
 | 4 | DTOs (patrón DTO) | Pendiente |
 | 5 | Manejo de errores y validación | Pendiente |
@@ -45,6 +61,37 @@ consulta de proveedores; visualización de stock.
 
 Quedan fuera de esta entrega el ciclo de reposición vía `PedidoProveedor`, la
 relación `ProductoProveedor` y la selección de medio de pago.
+
+### Dos capas de presentación sobre la misma lógica
+
+La entrega se demuestra por consola, pero la consigna exige endpoints HTTP y la
+rúbrica los pondera. Se hacen las dos: un menú de consola y una API REST, ambos
+consumiendo los mismos Services.
+
+No es trabajo duplicado — la lógica de negocio se escribe una sola vez. Y es la
+mejor demostración posible de por qué el proyecto está dividido en capas: dos
+presentaciones distintas sobre la misma lógica, sin tocar una línea de ella.
+
+### Patrones de diseño en esta entrega
+
+La cátedra no los exige para la Etapa 1. Quedan igual los que surgen
+naturalmente de la arquitectura —**Repository** en la capa de datos, **DTO** en
+la de comunicación y **Factory** para armar el pedido desde el carrito— porque
+resuelven un problema real acá y no agregan código de más.
+
+**Strategy queda fuera**: sin selección de medio de pago no hay algoritmos de
+cobro que intercambiar, y montar la estructura sin caso de uso sería andamiaje
+vacío. Se incorpora cuando se agreguen los medios de pago.
+
+**Observer queda fuera por ahora**: el descuento de stock al confirmar un pedido
+se implementa directo en `PedidoService`. El ciclo completo de eventos tenía
+sentido con la reposición de proveedores, que quedó fuera de alcance.
+
+### Medio de pago predeterminado
+
+`PEDIDO.idMedioPago` es `NOT NULL` y esta entrega no tiene selección de medio de
+pago. Se siembra una única fila, **Transferencia**, que usan todos los pedidos.
+No se modifica el esquema: la Etapa 2 solo agrega filas.
 
 **Las entidades se modelan completas de todos modos.** Las tablas ya existen en
 `schema_almacen.sql`, la rúbrica puntúa el modelado del dominio y del ORM, y
@@ -371,3 +418,73 @@ cada clave foránea contra el esquema real y falla ante cualquier discrepancia.
 
 Arrancar con `validate` significa que las catorce entidades, sus columnas, sus
 tipos y sus catorce claves foráneas coinciden con el esquema.
+
+---
+
+## Paso 3 — Repositories
+
+### Qué se hizo
+
+Las catorce interfaces de acceso a datos, una por entidad como define
+`DISEÑO.md` §5.1, más un `package-info.java` que documenta el patrón.
+
+### El patrón Repository
+
+Cada interfaz extiende `JpaRepository<Entidad, Integer>` y con eso hereda el
+CRUD completo sin escribir una línea: `save`, `findById`, `findAll`,
+`deleteById`, `count`, `existsById`, más paginación y ordenamiento.
+
+**No hay ninguna clase `XxxDAOImpl`.** El DAO clásico es una interfaz con su
+implementación escrita a mano, armando `PreparedStatement` y recorriendo un
+`ResultSet`. Repository es cómo Spring Data JPA resuelve el mismo problema
+apoyándose en el ORM: la implementación la genera Spring en tiempo de ejecución,
+por proxy, a partir de la interfaz (`DISEÑO.md` §1).
+
+### Query methods
+
+Spring Data deriva el SQL del **nombre** del método:
+
+| Método | Se traduce en |
+|---|---|
+| `findByDisponibleTrue()` | `WHERE disponible = true` |
+| `findByEmail(String)` | `WHERE email = ?` |
+| `existsByEmail(String)` | `SELECT COUNT(*) > 0 WHERE email = ?` |
+| `findByCategoria_IdCategoria(Integer)` | `JOIN CATEGORIA ... WHERE idCategoria = ?` |
+| `findByStockActualLessThanEqualOrderByStockActualAsc(Integer)` | `WHERE stockActual <= ? ORDER BY stockActual ASC` |
+
+El guion bajo navega la relación: de `Producto` a `Categoria`, y de ahí a su
+clave. Se traduce en un JOIN.
+
+### Por qué existe esta capa
+
+Los Services dependen de estas interfaces, no de una implementación concreta con
+SQL adentro. Es la inversión de dependencias: si cambiara el motor de base de
+datos, lo que cambia es el dialecto en la configuración, no la lógica de
+negocio. Sin esta capa, cada Service tendría consultas mezcladas con reglas de
+negocio y no se podría razonar sobre ninguna de las dos por separado.
+
+### Repositories fuera de alcance
+
+`ProductoProveedorRepository`, `PedidoProveedorRepository` y
+`DetallePedidoProveedorRepository` no los usa ningún Service de esta entrega.
+Existen porque `DISEÑO.md` §5.1 define un repository por entidad y porque la
+Etapa 2 los va a necesitar. Están marcados como tales en su Javadoc.
+
+### Verificación
+
+Spring Data traduce los nombres de método a SQL **al levantar el contexto**, no
+al invocarlos. Un nombre mal escrito, o que referencie una propiedad
+inexistente, impide que la aplicación arranque con un `PropertyReferenceException`.
+
+| Comprobación | Resultado |
+|---|---|
+| `./mvnw compile` | Éxito |
+| Arranque de la aplicación | ✅ `Started AlmacenApplication in 5.816 seconds` |
+| Detección de Spring Data | ✅ `Found 14 JPA repository interfaces` |
+| Derivación de los query methods | ✅ Sin `PropertyReferenceException` |
+| Validación de esquema | ✅ Sigue pasando con las 14 entidades |
+
+Que arranque prueba dos cosas: que los catorce repositories se instanciaron como
+beans, y que los nombres de todos los métodos de consulta se pudieron traducir
+contra el modelo. La ejecución real de las consultas contra datos se ejercita en
+el Paso 6, con los primeros endpoints.
