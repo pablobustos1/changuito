@@ -20,7 +20,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 4 | DTOs | ✅ Completo |
 | 5 | Manejo de errores y validación | ✅ Completo |
 | 6 | CRUD de Categoria y Proveedor | ✅ Completo |
-| 7 | Usuario y login | Pendiente |
+| 7 | Usuario y login | ✅ Completo |
 | 8 | Producto: ABM, catálogo y stock | Pendiente |
 | 9 | Carrito: agregar, quitar, total | Pendiente |
 | 10 | Confirmación de pedido y descuento de stock | Pendiente |
@@ -794,3 +794,103 @@ Comprobaciones adicionales con el servidor levantado:
 - `POST /proveedores` válido → 201 con el cuerpo del recurso creado.
 - `POST /proveedores` con campos vacíos → 400 con los tres campos detallados.
 - La base quedó en cero filas: los tests revirtieron y la prueba manual se limpió.
+
+---
+
+## Paso 7 — Usuario y login
+
+### Qué se hizo
+
+Registro, autenticación y consulta de usuarios, más la carga de los datos de
+referencia que el sistema necesita para operar.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `service/UsuarioService` | Registro, autenticación, consulta |
+| `controller/UsuarioController` | `POST /usuarios`, `GET /usuarios`, `GET /usuarios/{id}` |
+| `controller/AuthController` | `POST /auth/login` |
+| `exception/CredencialesInvalidasException` | Credenciales que no coinciden → 401 |
+| `config/CargaInicial` | Siembra roles y medio de pago predeterminado |
+
+### Datos de referencia contra datos de demostración
+
+`CargaInicial` es un `CommandLineRunner` que garantiza lo que el código necesita
+para funcionar: los dos roles de `CONTEXTO_NEGOCIO.md` §2 y el medio de pago
+predeterminado. Sin el rol Cliente no se puede registrar a nadie, porque
+`USUARIO.idRol` es `NOT NULL`; lo mismo vale para `PEDIDO.idMedioPago`.
+
+Es idempotente: solo inserta lo que falta. Arrancar cien veces no duplica nada.
+
+Se hace por código y no con `INSERT` en `schema_almacen.sql` por dos razones: el
+script sigue siendo solo estructura, y el código que depende de estos valores los
+busca **por nombre y no por id**, así que no importa qué número les toque.
+
+Los datos de demostración —categorías, productos, usuarios de ejemplo— son otra
+cosa y van en el Paso 11.
+
+### El rol lo fija el servidor
+
+`UsuarioRegistroRequest` no tiene campo `rol`. El registro público siempre crea
+un Cliente. Si el rol viajara en el cuerpo de la petición, cualquiera podría
+darse de alta como Administrador mandando un JSON.
+
+### BCrypt
+
+La contraseña se hashea antes de guardarse. `matches()` vuelve a hashear lo
+recibido usando la sal almacenada y compara los resultados: el hash guardado
+nunca se descifra, porque BCrypt no es reversible.
+
+### Los dos fallos de login son indistinguibles
+
+Email inexistente y contraseña incorrecta lanzan la **misma** excepción con el
+**mismo** mensaje. Si difirieran, cualquiera podría averiguar qué direcciones
+están registradas probando emails y mirando cuál de los dos errores vuelve.
+
+### Por qué 401 y no 403
+
+401 Unauthorized es "no sé quién sos". 403 Forbidden sería "sé quién sos, pero no
+podés hacer esto". Acá el problema es de identidad, no de permisos.
+
+### Por qué el login es POST si solo consulta
+
+Las credenciales viajan en el cuerpo. Con GET irían en la URL, y terminarían en
+el historial del navegador y en los logs de acceso del servidor.
+
+### Por qué `AuthController` está separado
+
+Autenticar no es una operación sobre el recurso "usuario": no lo crea, no lo
+consulta ni lo modifica. Meterlo en `UsuarioController` haría que `/usuarios`
+signifique dos cosas distintas.
+
+### Verificación
+
+```
+Tests run: 14, Failures: 0, Errors: 0   (unitarios)
+Tests run: 19, Failures: 0, Errors: 0   (integración)
+BUILD SUCCESS
+```
+
+Nueve tests nuevos en `UsuarioYLoginIT`:
+
+| Test | Qué prueba |
+|---|---|
+| `registraClientePorDefecto` | 201, `Location`, rol `Cliente` asignado por el servidor |
+| `laRespuestaNoTraeLaContrasena` | Ni el campo, ni la clave en claro, ni el hash |
+| `laContrasenaSeGuardaHasheada` | Lo guardado empieza con `$2a$` y mide 60 caracteres |
+| `rechazaEmailDuplicado` | 409 |
+| `rechazaEmailMalFormado` | 400 con el campo detallado |
+| `loginCorrecto` | 200 con el `UsuarioDTO` |
+| `losDosFallosDanElMismoError` | Compara los dos cuerpos y exige que sean iguales |
+| `elListadoNoExponeContrasenas` | `GET /usuarios` limpio |
+| `usuarioInexistente` | 404 |
+
+Comprobaciones con el servidor levantado:
+
+- `ROL` quedó con `Cliente` y `Administrador`; `MEDIOPAGO` con `Transferencia`.
+- Arrancar de nuevo dejó los roles en 2: la carga es idempotente.
+- Registro → 201 con el DTO, sin contraseña.
+- Login correcto → 200. Login con clave equivocada → 401 "Email o contrasena
+  incorrectos".
+- Lo guardado en la columna fue
+  `$2a$10$msZxoC4JsE2m.7H.aR8JkO/p6GiE0F1X6nSFpIRTcFhS7M1.m960i`, no la
+  contraseña.

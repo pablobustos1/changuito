@@ -74,6 +74,19 @@ public class ManejadorGlobalErrores {
                 ex.getMessage(), req.getRequestURI(), detalle));
     }
 
+    /**
+     * 401 — las credenciales no son validas.
+     *
+     * <p>Distinto de 403: 401 es "no se quien sos", 403 seria "se quien sos
+     * pero no podes hacer esto".</p>
+     */
+    @ExceptionHandler(CredencialesInvalidasException.class)
+    public ResponseEntity<ErrorResponse> credencialesInvalidas(CredencialesInvalidasException ex,
+                                                               HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                ErrorResponse.de(401, "Unauthorized", ex.getMessage(), req.getRequestURI()));
+    }
+
     /** 409 — la operacion choca con una regla de negocio. */
     @ExceptionHandler(ReglaNegocioException.class)
     public ResponseEntity<ErrorResponse> reglaDeNegocio(ReglaNegocioException ex,
