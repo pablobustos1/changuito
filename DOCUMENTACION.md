@@ -17,7 +17,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 1 | Entidades sin dependencias | ✅ Completo |
 | 2 | Entidades con dependencias | ✅ Completo |
 | 3 | Repositories (patrón Repository) | ✅ Completo |
-| 4 | DTOs | Pendiente |
+| 4 | DTOs | ✅ Completo |
 | 5 | Manejo de errores y validación | Pendiente |
 | 6 | CRUD de Categoria y Proveedor | Pendiente |
 | 7 | Usuario y login | Pendiente |
@@ -488,3 +488,94 @@ Que arranque prueba dos cosas: que los catorce repositories se instanciaron como
 beans, y que los nombres de todos los métodos de consulta se pudieron traducir
 contra el modelo. La ejecución real de las consultas contra datos se ejercita en
 el Paso 6, con los primeros endpoints.
+
+---
+
+## Paso 4 — DTOs
+
+### Qué se hizo
+
+Los seis DTO de salida que lista `DISEÑO.md` §5.2, ocho DTO de entrada con las
+validaciones, y un test que verifica el mapeo y las validaciones.
+
+### Salida — `dto/`
+
+| DTO | Contenido |
+|---|---|
+| `UsuarioDTO` | Datos públicos. **Sin contraseña.** Rol aplanado a su tipo |
+| `ProductoDTO` | Producto con la categoría aplanada en `idCategoria` + `nombreCategoria` |
+| `DetalleCarritoDTO` | Línea del carrito, con `precioActual` y `stockDisponible` |
+| `CarritoDTO` | Carrito con sus líneas, `cantidadItems` y `sumaTotal` |
+| `DetallePedidoDTO` | Línea del comprobante, con `precioUnitario` congelado |
+| `PedidoDTO` | Comprobante completo con sus líneas |
+
+### Entrada — `dto/request/`
+
+`LoginRequest`, `UsuarioRegistroRequest`, `ProductoRequest`, `CategoriaRequest`,
+`ProveedorRequest`, `AgregarAlCarritoRequest`, `ActualizarCantidadRequest`,
+`ConfirmarPedidoRequest`.
+
+Están separados de los de salida a propósito. Lo que entra no tiene id, puede
+venir incompleto y hay que desconfiar; lo que sale ya pasó por el Service y está
+persistido. Una sola clase para ambos usos obliga a dejar campos opcionales "por
+si acaso" y permite que un cliente mande un id que no le corresponde tocar.
+
+`UsuarioRegistroRequest` no tiene campo `rol`: el registro público siempre crea
+un Cliente (`CONTEXTO_NEGOCIO.md` §2). Si el rol viajara en el cuerpo de la
+petición, cualquiera podría darse de alta como Administrador.
+
+### `precioActual` contra `precioUnitario`
+
+Los dos DTO de línea nombran distinto el precio, y la diferencia no es cosmética:
+
+- `DetalleCarritoDTO.precioActual` sale de `producto.precio`. El carrito no
+  congela nada: si el almacén cambia un precio, el carrito lo refleja.
+- `DetallePedidoDTO.precioUnitario` sale de la columna de `DetallePedido`. Es lo
+  que el cliente pagó, y no cambia aunque el producto suba después
+  (`CONTEXTO_NEGOCIO.md` §6).
+
+Nombrarlos igual invitaría a confundirlos justo donde la regla importa.
+
+### Por qué son records
+
+Las entidades tienen que ser clases mutables con constructor sin argumentos:
+Hibernate las instancia por reflexión y las va poblando. Un DTO es lo contrario
+— se construye una vez, ya completo, y nadie debería poder modificarlo después.
+El `record` da campos finales, constructor canónico, `equals`, `hashCode` y
+`toString` generados, y ningún setter.
+
+### Validación de forma contra reglas de negocio
+
+Las anotaciones validan la **forma** del dato: que el email parezca un email,
+que la cantidad sea al menos 1, que el precio entre en `DECIMAL(10,2)`. Los
+límites de `@Size` replican los del esquema, para convertir un error ilegible
+del driver de MySQL en un mensaje que dice qué campo está mal y por qué.
+
+Las reglas de **negocio** —que haya stock, que el email no esté tomado, que el
+carrito no esté vacío— son otra cosa: necesitan consultar el estado del sistema
+y viven en los Services.
+
+### Verificación
+
+`src/test/java/com/tpo/almacen/dto/DtoTest.java` — siete tests, sin contexto de
+Spring ni base de datos: arma los objetos en memoria y verifica el mapeo.
+
+| Test | Qué prueba |
+|---|---|
+| `usuarioDtoOcultaLaContrasena` | El hash no aparece por ningún camino |
+| `productoDtoAplanaLaCategoria` | Id y nombre de categoría en campos planos |
+| `carritoDtoSumaItems` | `cantidadItems` suma cantidades, no líneas |
+| `detallePedidoUsaElPrecioCongelado` | Producto a 5000 comprado a 3500 → el DTO muestra **3500** |
+| `pedidoDtoComponeLineas` | Líneas, medio de pago y nombre de usuario |
+| `validacionRechazaCantidadCero` | `@Min(1)` funciona sobre un record |
+| `validacionRechazaRegistroInvalido` | Email mal formado y contraseña corta dan 2 errores |
+
+```
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+El cuarto es el que más importa: prueba con datos concretos que la regla de
+precio congelado se cumple. Y los dos últimos confirman que Bean Validation
+funciona sobre records, que no es obvio: la validación de records recién existe
+desde Jakarta Validation 3 y Hibernate Validator 8.
