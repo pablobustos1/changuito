@@ -24,9 +24,9 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 8 | Producto: ABM, catálogo y stock | ✅ Completo |
 | 9 | Carrito: agregar, quitar, total | ✅ Completo |
 | 10 | Confirmación de pedido y descuento de stock | ✅ Completo |
-| 11 | Datos semilla | Pendiente |
-| 12 | Menú de consola | Pendiente |
-| 13 | Colección Postman y documentación final | Pendiente |
+| 11 | Datos semilla | ✅ Completo |
+| 12 | Menú de consola | ✅ Completo |
+| 13 | Colección Postman y documentación final | ✅ Completo |
 
 ---|---|---|
 | 0 | Andamiaje del proyecto y conexión a la base | ✅ Completo |
@@ -1217,3 +1217,92 @@ Verificado contra el servidor levantado:
 11. Intentar volver a agregarlo → **409** "no esta disponible".
 12. `DELETE /pedidos/1` → **405** con `Permitidos: [GET]`.
 13. Ruta inexistente → **404** con el formato uniforme.
+
+---
+
+## Pasos 11 a 13 — Datos semilla, consola y documentación
+
+### Paso 11 — Datos de demostración
+
+`config/DatosDemo`, un `CommandLineRunner` con `@Profile("demo")`. Sin el perfil
+no hace nada: la base queda con los datos de referencia de `CargaInicial` y nada
+más.
+
+Carga 2 usuarios, 5 categorías, 18 productos y 4 proveedores. El catálogo no es
+arbitrario: incluye un producto con **una sola unidad** y otro **agotado**, y uno
+de los proveedores está dado de baja. Son los tres casos que hacen falta para
+mostrar en vivo el despublicado automático, el error de stock insuficiente y el
+listado con y sin inactivos.
+
+**Bug encontrado al probarlo:** `DatosDemo` corría *antes* que `CargaInicial` y
+fallaba al no encontrar los roles. Un `CommandLineRunner` sin `@Order` queda en la
+última prioridad, y yo solo se lo había puesto al segundo. Se resolvió con
+`@Order(10)` en `CargaInicial`.
+
+### Paso 12 — Menú de consola
+
+Cuatro clases en `console/`, todas con `@Profile("consola")`:
+
+| Clase | Responsabilidad |
+|---|---|
+| `MenuConsola` | Entrada, registro, login y derivación según el rol |
+| `MenuCliente` | Catálogo, carrito, compra e historial |
+| `MenuAdministrador` | Productos, stock, proveedores, categorías y auditoría |
+| `ConsolaIO` | Lectura de teclado con reintento y salida con formato |
+
+**Es el segundo cliente de la capa de servicios.** No se escribió ni una regla de
+negocio nueva: las tres clases de menú llaman a los mismos Services que los
+Controllers. Esa es la demostración más concreta de para qué sirve la división en
+capas.
+
+**El paralelo con el manejador de errores.** Los Services lanzan excepciones que
+no saben que existe HTTP. En la API, `ManejadorGlobalErrores` las traduce a
+códigos de estado; en la consola se traducen a un mensaje en pantalla. Es la misma
+excepción resuelta de dos maneras, y solo es posible porque no lleva un
+`HttpStatus` adentro.
+
+**El servidor sigue levantado.** El menú bloquea el hilo principal esperando
+teclado, pero Tomcat corre en sus propios hilos: se pueden usar el menú y Postman
+al mismo tiempo, contra la misma base.
+
+**`application-consola.properties`.** El menú comparte la salida estándar con el
+log. Con la configuración por defecto, cada consulta de Hibernate se imprime en
+medio del menú y lo vuelve ilegible. El perfil silencia todo lo que no sea del
+proyecto.
+
+### Paso 13 — Postman y documentación
+
+`docs/changuito.postman_collection.json` — 9 carpetas, 58 peticiones. Se recorren
+de arriba hacia abajo: cada carpeta guarda en variables de colección los ids que
+la siguiente necesita. Varias peticiones traen tests automáticos que verifican no
+solo el código sino el comportamiento, como que el `stockActual` enviado en un PUT
+haya sido ignorado.
+
+La carpeta **9. Casos de error** cubre lo que la consigna pide demostrar: un caso
+por cada código, 400, 401, 404, 405 y 409.
+
+`DEFENSA.md` — las preguntas de guía del PDF respondidas contra el código real,
+más una sección de preguntas que un evaluador atento va a hacer y una tabla de
+"si te piden modificar algo en vivo, buscá acá".
+
+### Verificación de los tres pasos
+
+Probado contra el servidor y la base reales:
+
+| Comprobación | Resultado |
+|---|---|
+| Carga del perfil `demo` | 2 usuarios, 5 categorías, 18 productos, 4 proveedores |
+| Catálogo | 17 publicados de 18: el agotado no aparece |
+| Proveedores | 3 activos, 4 con inactivos |
+| Segundo arranque | "Datos ya presentes", sigue en 18 productos |
+| Login de los usuarios demo | 200 con rol correcto |
+| Menú cliente | Login, catálogo, carrito, compra e historial, alimentado por stdin |
+| Menú administrador | Stock, movimientos, proveedores, alta de categoría y producto, baja lógica |
+| Persistencia de lo hecho por consola | Categoría y producto creados, producto 1 dado de baja |
+
+En la corrida del menú cliente se compró el producto de una sola unidad. En la
+corrida siguiente el catálogo mostró **16 productos en lugar de 17** y al intentar
+agregarlo apareció `[ERROR] El producto 'Dulce de leche 400g' no esta disponible`:
+la misma `ReglaNegocioException` que la API devuelve como 409, traducida a un
+mensaje de pantalla. Es el ciclo completo funcionando en la segunda capa de
+presentación, sin una línea de lógica duplicada.

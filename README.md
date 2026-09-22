@@ -20,6 +20,8 @@ con la reposición del proveedor.
 | `CONTEXTO_NEGOCIO.md` | Reglas de negocio, flujos de Cliente y Administrador, ciclo de eventos |
 | `schema_almacen.sql` | Esquema MySQL completo — **la base se crea desde acá, no desde las entidades** |
 | `DOCUMENTACION.md` | Bitácora de desarrollo y justificación de cada decisión |
+| `DEFENSA.md` | Las preguntas de guía de la cátedra, respondidas contra el código |
+| `docs/changuito.postman_collection.json` | Colección de Postman: 58 peticiones |
 | `docs/consigna-TPO.pdf` | Consigna y rúbrica de la cátedra |
 
 ## Requisitos
@@ -42,10 +44,53 @@ El script crea la base `Almacen` y sus 14 tablas. Hibernate está configurado co
 **2. Levantar el servidor**
 
 ```bash
-mvn spring-boot:run
+./mvnw spring-boot:run
 ```
 
 Queda escuchando en `http://localhost:8080`.
+
+## Perfiles
+
+La aplicación tiene dos perfiles opcionales que se combinan como haga falta.
+
+| Perfil | Qué hace |
+|---|---|
+| *(ninguno)* | Solo la API REST, con la base vacía |
+| `demo` | Carga un almacén de ejemplo: 2 usuarios, 5 categorías, 18 productos, 4 proveedores |
+| `consola` | Abre el menú de texto **además** de la API REST |
+
+**Para la demostración, los dos juntos:**
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=demo,consola
+```
+
+Con esa línea el menú queda en la terminal y la API sigue respondiendo en el
+puerto 8080 al mismo tiempo, contra la misma base. Se pueden usar los dos a la
+vez.
+
+Usuarios que carga el perfil `demo`:
+
+| Rol | Email | Contraseña |
+|---|---|---|
+| Cliente | `cliente@changuito.com` | `changuito123` |
+| Administrador | `admin@changuito.com` | `changuito123` |
+
+El catálogo de ejemplo incluye a propósito un producto con **una sola unidad** y
+otro **agotado**, para poder mostrar en vivo el despublicado automático y el error
+de stock insuficiente.
+
+La carga es idempotente: arrancar de nuevo no duplica nada.
+
+## Probar con Postman
+
+`docs/changuito.postman_collection.json` — **File → Import** en Postman.
+
+Nueve carpetas, 58 peticiones, pensadas para recorrerse de arriba hacia abajo:
+cada una guarda en variables de colección los ids que la siguiente necesita. La
+última carpeta, **9. Casos de error**, cubre lo que la consigna pide demostrar
+explícitamente — datos inválidos y recursos inexistentes — con un caso por cada
+código: 400, 401, 404, 405 y 409.
 
 ## Configuración
 

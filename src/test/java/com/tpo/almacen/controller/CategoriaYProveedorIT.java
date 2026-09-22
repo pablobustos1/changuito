@@ -230,8 +230,18 @@ class CategoriaYProveedorIT {
                         {"nombre": "Lacteos del Sur IT", "direccion": "Calle 5",
                          "telefono": "1199990000"}"""));
 
+        // Se busca por un fragmento propio del proveedor creado aca, y se afirma
+        // que aparece en el resultado. No se afirma que sea el primero ni el
+        // unico: si la base tiene datos de demostracion cargados puede haber
+        // otros proveedores que tambien coincidan, y el test no deberia depender
+        // de con que datos se lo corra.
+        mockMvc.perform(get("/proveedores/buscar").param("nombre", "del sur it"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.nombre == 'Lacteos del Sur IT')]").isNotEmpty());
+
+        // Y con un fragmento mas amplio, tambien aparece entre los resultados.
         mockMvc.perform(get("/proveedores/buscar").param("nombre", "lacteos"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].nombre").value("Lacteos del Sur IT"));
+                .andExpect(jsonPath("$[?(@.nombre == 'Lacteos del Sur IT')]").isNotEmpty());
     }
 }

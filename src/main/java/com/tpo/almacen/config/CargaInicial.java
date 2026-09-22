@@ -7,6 +7,7 @@ import com.tpo.almacen.repository.RolRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
  * id: asi no importa que numero les haya tocado.</p>
  */
 @Component
+@Order(10) // Antes que cualquier otra carga: el resto depende de estos datos.
 public class CargaInicial implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(CargaInicial.class);
