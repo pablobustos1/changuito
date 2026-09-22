@@ -18,7 +18,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 2 | Entidades con dependencias | ✅ Completo |
 | 3 | Repositories (patrón Repository) | ✅ Completo |
 | 4 | DTOs | ✅ Completo |
-| 5 | Manejo de errores y validación | Pendiente |
+| 5 | Manejo de errores y validación | ✅ Completo |
 | 6 | CRUD de Categoria y Proveedor | Pendiente |
 | 7 | Usuario y login | Pendiente |
 | 8 | Producto: ABM, catálogo y stock | Pendiente |
@@ -34,7 +34,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 2 | Entidades con dependencias | ✅ Completo |
 | 3 | Repositories (patrón Repository) | Pendiente |
 | 4 | DTOs (patrón DTO) | Pendiente |
-| 5 | Manejo de errores y validación | Pendiente |
+| 5 | Manejo de errores y validación | ✅ Completo |
 | 6 | CRUD estándar: Rol, Categoria, MedioPago, Proveedor | Pendiente |
 | 7 | Usuario y ProductoProveedor | Pendiente |
 | 8 | Producto | Pendiente |
@@ -579,3 +579,91 @@ El cuarto es el que más importa: prueba con datos concretos que la regla de
 precio congelado se cumple. Y los dos últimos confirman que Bean Validation
 funciona sobre records, que no es obvio: la validación de records recién existe
 desde Jakarta Validation 3 y Hibernate Validator 8.
+
+---
+
+## Paso 5 — Manejo de errores
+
+### Qué se hizo
+
+El paquete `exception/`: tres excepciones propias, un formato único de respuesta
+de error, un `@RestControllerAdvice` que traduce todo a HTTP, y un test que
+verifica cada traducción con peticiones reales.
+
+### Archivos creados
+
+| Archivo | Responsabilidad |
+|---|---|
+| `RecursoNoEncontradoException` | Se pidió algo que no existe → 404 |
+| `ReglaNegocioException` | Choca con el estado del sistema → 409 |
+| `StockInsuficienteException` | Caso particular de la anterior, con los números desglosados |
+| `ErrorResponse` | Cuerpo único de todas las respuestas de error |
+| `ManejadorGlobalErrores` | El `@RestControllerAdvice` |
+| `package-info.java` | Documentación del enfoque |
+
+### Las excepciones no saben que existe HTTP
+
+`RecursoNoEncontradoException` no menciona `404` ni conoce `HttpStatus`. Dice
+que un recurso no existe, y nada más. La traducción a código de estado la hace
+el advice, que es el único lugar del proyecto donde una regla de negocio se
+convierte en una respuesta HTTP.
+
+Esto importa por dos razones. Una de diseño: el Service es lógica de negocio y
+no debería depender de la tecnología de transporte. Y una muy concreta de este
+proyecto: hay **dos** capas de presentación. El menú de consola captura las
+mismas excepciones y las traduce a un mensaje en pantalla. Si la excepción
+cargara un `HttpStatus` adentro, la consola arrastraría un concepto que no le
+sirve para nada.
+
+### Ningún `try/catch` en los Controllers
+
+El advice intercepta lo que suba desde cualquier `@RestController`. Los métodos
+escriben el camino feliz y nada más. Sin él, cada Controller repetiría el mismo
+bloque de captura y tarde o temprano dos endpoints responderían distinto ante el
+mismo error.
+
+### Los códigos, elegidos por lo que significan
+
+| Código | Cuándo | Por qué ese y no otro |
+|---|---|---|
+| **400** | Falta un campo, el JSON está roto, un id no es número | El pedido está mal escrito; el cliente tiene que corregirlo |
+| **404** | El recurso no existe | El pedido está bien, el recurso no está |
+| **409** | Sin stock, email ya tomado, carrito vacío | El pedido está bien y el recurso existe, pero choca con el estado actual. Repetirlo más tarde podría funcionar — por eso no es un 400 |
+| **500** | Cualquier otra cosa | El único que indica un defecto del servidor y no del pedido |
+
+### Dos decisiones puntuales
+
+**`StockInsuficienteException` guarda los números por separado**, no enterrados
+en el texto. El advice los devuelve desglosados —`solicitado`, `disponible`,
+`faltante`— para que el menú de consola arme su propio mensaje y un front-end
+pueda ofrecer "llevar solo las 3 disponibles" sin parsear una cadena.
+
+**El handler de 500 registra el stack trace en el log pero no lo devuelve.** Al
+cliente le llega un mensaje genérico; los detalles internos quedan del lado del
+servidor.
+
+### Verificación
+
+`src/test/java/com/tpo/almacen/exception/ManejadorGlobalErroresTest.java` —
+siete tests con MockMvc en modo standalone: sin base de datos, sin contexto
+completo, solo la cadena Controller → advice → respuesta. Un controller de
+prueba, definido dentro del test, lanza cada excepción.
+
+| Test | Qué prueba |
+|---|---|
+| `devuelve404` | Status, cuerpo completo, y que `errores` **no aparezca** cuando no hay errores de campo |
+| `devuelve409` | Regla de negocio → Conflict |
+| `stockInsuficienteDesglosado` | Solicitado 10, disponible 3 → `faltante: 7` en el cuerpo |
+| `validacionDevuelve400ConCampos` | `{"idProducto": null, "cantidad": 0}` → los dos mensajes, por campo |
+| `jsonRotoDevuelve400` | JSON malformado da 400 y no 500 |
+| `tipoEquivocadoDevuelve400` | `/numero/abc` → "El parámetro 'id' debe ser de tipo Integer" |
+| `errorInesperadoNoFiltraDetalles` | 500 genérico, y se verifica que el texto interno **no** esté en la respuesta |
+
+```
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+Durante la corrida aparece un `ERROR` en el log con el stack trace de
+`/prueba/explota`. Es el comportamiento correcto: el handler de 500 registra el
+detalle del lado del servidor mientras devuelve el mensaje genérico.
