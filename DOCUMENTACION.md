@@ -15,7 +15,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 |---|---|---|
 | 0 | Andamiaje del proyecto y conexión a la base | ✅ Completo |
 | 1 | Entidades sin dependencias | ✅ Completo |
-| 2 | Entidades con dependencias | Pendiente |
+| 2 | Entidades con dependencias | ✅ Completo |
 | 3 | Repositories (patrón Repository) | Pendiente |
 | 4 | DTOs (patrón DTO) | Pendiente |
 | 5 | Manejo de errores y validación | Pendiente |
@@ -31,6 +31,25 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 15 | Documentación final y guía de defensa | Pendiente |
 
 ---
+
+## Alcance de la Etapa 1
+
+El alcance funcional lo acotó la cátedra a los casos de uso principales:
+
+**Cliente** — ver productos, agregar al carrito, ver el total, confirmar o
+descartar el carrito. Sin medios de pago: al confirmar, el pedido queda
+directamente como pagado.
+
+**Administrador** — alta, modificación y baja de productos; alta, baja y
+consulta de proveedores; visualización de stock.
+
+Quedan fuera de esta entrega el ciclo de reposición vía `PedidoProveedor`, la
+relación `ProductoProveedor` y la selección de medio de pago.
+
+**Las entidades se modelan completas de todos modos.** Las tablas ya existen en
+`schema_almacen.sql`, la rúbrica puntúa el modelado del dominio y del ORM, y
+dejar tablas sin su entidad se leería como un modelo incompleto. El recorte de
+alcance se aplica en las capas de servicio y presentación, no en el modelo.
 
 ## Decisiones transversales
 
@@ -273,3 +292,82 @@ cuatro claves primarias coinciden exactamente con el esquema.
 La validación se corrió pasando la propiedad por línea de comandos, sin tocar el
 archivo: `application.properties` sigue en `ddl-auto=none`. El esquema quedó en
 14 tablas, sin cambios.
+
+---
+
+## Paso 2 — Entidades con dependencias
+
+### Qué se hizo
+
+Las diez entidades restantes, las que tienen claves foráneas. Con esto el modelo
+queda completo: catorce entidades para las catorce tablas del esquema.
+
+### Archivos creados
+
+| Clase | Tabla | Rol en el dominio |
+|---|---|---|
+| `Usuario` | `USUARIO` | Persona registrada; su `Rol` define qué puede hacer |
+| `Producto` | `PRODUCTO` | Entidad central: catálogo, carrito, stock |
+| `ProductoProveedor` | `PRODUCTOXPROVEEDOR` | Clase asociativa N:N con atributo propio |
+| `Carrito` | `CARRITO` | Carrito transitorio y reutilizable del usuario |
+| `DetalleCarrito` | `DETALLECARRITO` | Línea del carrito; no congela precio |
+| `Pedido` | `PEDIDO` | Comprobante de compra; no se edita ni se borra |
+| `DetallePedido` | `DETALLEPEDIDO` | Línea del comprobante; **sí** congela precio |
+| `PedidoProveedor` | `PEDIDOPROVEEDOR` | Orden de compra; su paso a "recibido" repone stock |
+| `DetallePedidoProveedor` | `DETALLEPEDIDOPROVEEDOR` | Línea de la orden de compra |
+| `MovimientoStock` | `MOVIMIENTOSTOCK` | Auditoría de toda entrada y salida |
+
+### Decisiones de mapeo
+
+**Todos los `@ManyToOne` en `FetchType.LAZY`.** El valor por defecto de
+`@ManyToOne` es `EAGER`: cargar un pedido traería en la misma consulta su
+usuario, su medio de pago, y por cada línea el producto y la categoría del
+producto. Con `LAZY` cada relación se carga solo si alguien la pide. Es la
+diferencia entre una consulta y quince.
+
+**Las tres composiciones con `cascade = ALL` y `orphanRemoval = true`.** El
+rombo negro de `DISEÑO.md` §3 significa que el hijo no existe sin el padre, y
+eso se traduce en esas dos opciones: `cascade` propaga el guardado y el borrado,
+`orphanRemoval` borra de la base la línea que se saca de la colección. Sin lo
+segundo quedaría una fila huérfana apuntando a un padre que ya no la referencia.
+
+**Métodos `agregarDetalle` en los tres padres.** En una relación bidireccional,
+hacer solo `detalles.add(linea)` deja la línea sin padre asignado y el `INSERT`
+falla por la clave foránea. El método toca los dos extremos a la vez, para que
+sea imposible dejarlos desincronizados.
+
+**`BigDecimal` para todo lo monetario.** Las columnas son `DECIMAL(10,2)`. El
+punto flotante binario no representa exactamente los decimales — `0.1 + 0.2` no
+da `0.3` — y con plata ese error se acumula. Se mapean con `precision = 10` y
+`scale = 2`.
+
+**`LocalDateTime` con valor asignado en Java.** Las columnas `fecha` tienen
+`DEFAULT CURRENT_TIMESTAMP`, pero ese default solo actúa si la columna no
+aparece en el `INSERT`, y Hibernate siempre la incluye. Si no se asignara en
+Java, intentaría insertar `NULL` en una columna `NOT NULL`.
+
+**`precioUnitario` en `DetallePedido` y no en `DetalleCarrito`.** Es la
+traducción directa de la regla de precio congelado
+(`CONTEXTO_NEGOCIO.md` §6). El carrito todavía no es una compra: si cambia un
+precio, debe reflejarlo. El pedido es un comprobante: tiene que poder
+reimprimirse idéntico meses después.
+
+**`ProductoProveedor` como entidad y no como `@ManyToMany`.** La relación tiene
+un atributo propio, `precioCompra`, que no pertenece al producto ni al proveedor
+sino al vínculo: el mismo producto cuesta distinto según quién lo provea. Una
+tabla intermedia generada por el ORM no puede llevar columnas extra.
+
+### Verificación
+
+Se ejecutó con `ddl-auto=validate`, que compara cada entidad, cada columna y
+cada clave foránea contra el esquema real y falla ante cualquier discrepancia.
+
+| Comprobación | Resultado |
+|---|---|
+| `./mvnw compile` | Éxito |
+| `validate` con las 14 entidades | ✅ `Started AlmacenApplication in 7.23 seconds` |
+| Esquema después de validar | 14 tablas, sin cambios |
+| `application.properties` | Sigue en `ddl-auto=none` |
+
+Arrancar con `validate` significa que las catorce entidades, sus columnas, sus
+tipos y sus catorce claves foráneas coinciden con el esquema.
