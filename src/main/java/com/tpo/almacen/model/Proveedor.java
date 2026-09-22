@@ -43,6 +43,22 @@ public class Proveedor {
     @Column(name = "telefono", nullable = false, length = 20)
     private String telefono;
 
+    /**
+     * Si se sigue operando con este proveedor.
+     *
+     * <p>La baja de proveedores es logica: se apaga esta bandera en vez de
+     * borrar la fila, para no perder el historial de ordenes de compra que lo
+     * referencian.</p>
+     *
+     * <p>Se llama {@code activo} y no {@code disponible} porque no es el mismo
+     * concepto que {@link Producto#getDisponible()}. Aquel indica si el producto
+     * se puede comprar, y lo apagan dos cosas distintas: la baja del
+     * administrador y el stock en cero. Este indica unicamente si el proveedor
+     * sigue siendo parte de la operacion.</p>
+     */
+    @Column(name = "activo", nullable = false)
+    private Boolean activo = true;
+
     public Proveedor() {
     }
 
@@ -50,6 +66,7 @@ public class Proveedor {
         this.nombre = nombre;
         this.direccion = direccion;
         this.telefono = telefono;
+        this.activo = true;
     }
 
     public Integer getIdProveedor() {
@@ -82,5 +99,13 @@ public class Proveedor {
 
     public void setTelefono(String telefono) {
         this.telefono = telefono;
+    }
+
+    public Boolean getActivo() {
+        return activo;
+    }
+
+    public void setActivo(Boolean activo) {
+        this.activo = activo;
     }
 }

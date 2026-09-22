@@ -69,6 +69,31 @@ Ejemplo apuntando a otra máquina:
 DB_HOST=192.168.0.20 DB_USER=almacen DB_PASSWORD=secreto mvn spring-boot:run
 ```
 
+## Tests
+
+```bash
+./mvnw test      # unitarios: sin base de datos, andan en cualquier lado
+./mvnw verify    # unitarios + integración: requieren MySQL andando
+```
+
+Los tests de integración (`*IT`) levantan el contexto completo y pegan contra la
+base real. Corren dentro de una transacción que se revierte al terminar, así que
+no dejan datos atrás.
+
+## Si ya tenías la base creada
+
+El esquema cambió dos veces desde la versión original. Si creaste la base antes,
+en lugar de volver a correr el script alcanza con:
+
+```sql
+USE Almacen;
+ALTER TABLE PRODUCTO  ADD COLUMN disponible BOOLEAN NOT NULL DEFAULT TRUE AFTER stockActual;
+ALTER TABLE PROVEEDOR ADD COLUMN activo     BOOLEAN NOT NULL DEFAULT TRUE AFTER telefono;
+```
+
+Si preferís empezar de cero: `DROP DATABASE Almacen;` y volvé a ejecutar
+`schema_almacen.sql`.
+
 ## Documentación de la API
 
 Con el servidor levantado:

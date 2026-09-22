@@ -78,6 +78,30 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+
+            <!-- Separa los tests en dos grupos.
+
+                 Surefire (fase test) corre los *Test: unitarios, sin contexto
+                 de Spring ni base de datos. Andan en cualquier maquina.
+
+                 Failsafe (fase integration-test) corre los *IT: levantan el
+                 contexto completo y pegan contra MySQL. Necesitan la base
+                 andando, por eso no bloquean un `mvn test`.
+
+                 mvn test   -> solo unitarios
+                 mvn verify -> unitarios + integracion -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>

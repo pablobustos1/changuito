@@ -38,4 +38,13 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
      * del administrador: con umbral 0 devuelve los agotados.
      */
     List<Producto> findByStockActualLessThanEqualOrderByStockActualAsc(Integer umbral);
+
+    /**
+     * Si alguna categoria tiene productos asignados.
+     *
+     * <p>Lo consulta CategoriaService antes de borrar: la clave foranea
+     * impediria el DELETE de todos modos, pero preguntando antes se responde un
+     * mensaje claro en vez de dejar que explote la restriccion de la base.</p>
+     */
+    boolean existsByCategoria_IdCategoria(Integer idCategoria);
 }

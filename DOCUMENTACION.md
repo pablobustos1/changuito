@@ -19,7 +19,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 3 | Repositories (patrón Repository) | ✅ Completo |
 | 4 | DTOs | ✅ Completo |
 | 5 | Manejo de errores y validación | ✅ Completo |
-| 6 | CRUD de Categoria y Proveedor | Pendiente |
+| 6 | CRUD de Categoria y Proveedor | ✅ Completo |
 | 7 | Usuario y login | Pendiente |
 | 8 | Producto: ABM, catálogo y stock | Pendiente |
 | 9 | Carrito: agregar, quitar, total | Pendiente |
@@ -127,6 +127,18 @@ La alternativa era derivar la disponibilidad de `stockActual > 0`, pero entonces
 dar de baja un producto obligaría a ponerle stock 0, lo cual es falso
 contablemente y además dispararía el evento de stock agotado, que es un evento
 distinto con otra reacción. Son dos conceptos separados y necesitan dos campos.
+
+### Columna `activo` agregada a `PROVEEDOR`
+
+Segunda y última modificación al esquema. La baja de proveedores se resolvió
+como baja lógica: sin esta columna no habría dónde registrar que se dejó de
+trabajar con un proveedor sin perder su historial de órdenes de compra.
+
+Se llama `activo` y no `disponible` porque **no es el mismo concepto** que
+`PRODUCTO.disponible`. Aquél indica si el producto se puede comprar, y lo apagan
+dos cosas distintas —la baja del administrador y el stock en cero—. Éste indica
+únicamente si se sigue operando con el proveedor. Nombrarlos igual sugeriría una
+simetría que no existe.
 
 ### Contraseñas con BCrypt
 
@@ -667,3 +679,118 @@ BUILD SUCCESS
 Durante la corrida aparece un `ERROR` en el log con el stack trace de
 `/prueba/explota`. Es el comportamiento correcto: el handler de 500 registra el
 detalle del lado del servidor mientras devuelve el mensaje genérico.
+
+---
+
+## Paso 6 — CRUD de Categoria y Proveedor
+
+### Qué se hizo
+
+El primer corte vertical completo del sistema: Service y Controller de dos
+entidades, con tests de integración contra la base real.
+
+| Archivo | Capa |
+|---|---|
+| `service/CategoriaService`, `service/ProveedorService` | Lógica de negocio |
+| `controller/CategoriaController`, `controller/ProveedorController` | Comunicación HTTP |
+| `service/package-info`, `controller/package-info` | Documentación de cada capa |
+
+Modificados: `Proveedor` (columna `activo`), `ProveedorRepository` (consultas que
+respetan la baja lógica), `ProductoRepository` (`existsByCategoria_IdCategoria`),
+`pom.xml` (plugin Failsafe).
+
+### Endpoints
+
+| Método | Ruta | Respuesta |
+|---|---|---|
+| GET | `/categorias` | 200 |
+| GET | `/categorias/{id}` | 200 / 404 |
+| POST | `/categorias` | 201 + `Location` / 400 / 409 |
+| PUT | `/categorias/{id}` | 200 / 404 / 409 |
+| DELETE | `/categorias/{id}` | 204 / 404 / 409 si tiene productos |
+| GET | `/proveedores?incluirInactivos=` | 200 |
+| GET | `/proveedores/buscar?nombre=` | 200 |
+| GET | `/proveedores/{id}` | 200 / 404 |
+| POST | `/proveedores` | 201 + `Location` / 400 / 409 |
+| PUT | `/proveedores/{id}` | 200 / 404 / 409 |
+| DELETE | `/proveedores/{id}` | 204 — baja lógica |
+| PATCH | `/proveedores/{id}/activar` | 200 / 409 si ya está activo |
+
+Las rutas no llevan prefijo `/api` porque `CONTEXTO_NEGOCIO.md` §2 nombra el
+registro como `POST /usuarios`, y conviene que el resto siga esa forma.
+
+### Reparto de responsabilidades
+
+El Controller hace tres cosas: recibe la petición, delega en el Service, arma la
+respuesta con su código. No valida reglas, no toca repositories, no tiene
+`try/catch`.
+
+El Service tiene las reglas y no sabe que existe HTTP: lanza
+`RecursoNoEncontradoException` o `ReglaNegocioException` sin decidir qué código
+corresponde. Es lo que permite que el menú de consola use el mismo Service.
+
+### Inyección por constructor
+
+Las dependencias son `final` y se reciben en el constructor, no por campo con
+`@Autowired`. Así no pueden cambiar después de construido el objeto, es
+imposible instanciar el Service sin ellas, y en un test se le pueden pasar dobles
+de prueba sin levantar Spring.
+
+### POST contra PUT
+
+La diferencia no es de forma sino de efecto: POST dos veces crea dos recursos,
+PUT dos veces con el mismo cuerpo deja el mismo resultado. Por eso el alta es
+POST y la modificación es PUT. La reactivación de un proveedor es PATCH: cambia
+un solo aspecto del recurso, no lo reemplaza.
+
+El 201 incluye la cabecera `Location` con la URL del recurso nuevo, para que el
+cliente no tenga que armarla concatenando el id.
+
+### Borrado: uno físico y uno lógico
+
+**Categoria: físico**, pero rechazado con 409 si tiene productos asignados. La
+clave foránea lo impediría igual; preguntando antes se responde un mensaje que
+explica el problema en vez de dejar subir el error del driver.
+
+**Proveedor: lógico.** Apaga `activo`. Un proveedor puede tener órdenes de compra
+históricas que lo referencian. Se devuelve 204 igual que en un borrado físico:
+desde afuera el recurso dejó de estar en el listado, y cómo se implementa por
+dentro no es asunto del cliente.
+
+Dar de baja algo que ya está dado de baja se rechaza en vez de no hacer nada. En
+una operación de administración, un mensaje explícito evita creer que se actuó
+sobre el proveedor equivocado.
+
+Y al intentar crear un proveedor cuyo nombre existe pero está inactivo, el
+mensaje indica reactivarlo. Crear un duplicado partiría el historial en dos.
+
+### Separación de tests: Surefire y Failsafe
+
+| Comando | Qué corre | Necesita MySQL |
+|---|---|---|
+| `./mvnw test` | `*Test` — unitarios | No |
+| `./mvnw verify` | `*Test` + `*IT` | Sí |
+
+Los de integración levantan el contexto completo y pegan contra la base real.
+`@Transactional` en la clase de test hace que cada uno se revierta al terminar.
+
+### Verificación
+
+```
+Tests run: 14, Failures: 0, Errors: 0   (unitarios)
+Tests run: 10, Failures: 0, Errors: 0   (integración)
+BUILD SUCCESS
+```
+
+Los diez de integración cubren lo que la consigna pide demostrar: GET, POST,
+PUT, DELETE, casos exitosos y casos con datos inválidos o recursos inexistentes.
+El más completo, `cicloCompletoDeProveedor`, recorre alta → consulta →
+modificación → baja → comprobar que desaparece del listado → comprobar que
+aparece con `incluirInactivos=true` → reactivación, en una sola secuencia.
+
+Comprobaciones adicionales con el servidor levantado:
+
+- `/v3/api-docs` publica las 12 operaciones (antes venía con `paths: {}`).
+- `POST /proveedores` válido → 201 con el cuerpo del recurso creado.
+- `POST /proveedores` con campos vacíos → 400 con los tres campos detallados.
+- La base quedó en cero filas: los tests revirtieron y la prueba manual se limpió.

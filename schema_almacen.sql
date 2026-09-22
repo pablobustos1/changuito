@@ -25,7 +25,16 @@ CREATE TABLE PROVEEDOR (
     idProveedor INT AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(150) NOT NULL,
     direccion VARCHAR(255) NOT NULL,
-    telefono VARCHAR(20) NOT NULL
+    telefono VARCHAR(20) NOT NULL,
+    -- AGREGADO respecto del script original.
+    -- Justificación: la baja de proveedores se resolvió como baja lógica, no
+    -- como borrado físico. Sin esta columna no habría dónde registrar que se
+    -- dejó de trabajar con un proveedor sin perder su historial.
+    -- Se llama "activo" y no "disponible" porque no es el mismo concepto que
+    -- PRODUCTO.disponible: aquél indica si se puede comprar el producto (y lo
+    -- apagan tanto la baja del admin como el stock en cero), éste indica si se
+    -- sigue operando con el proveedor.
+    activo BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE MEDIOPAGO (
