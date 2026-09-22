@@ -23,7 +23,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 7 | Usuario y login | ✅ Completo |
 | 8 | Producto: ABM, catálogo y stock | ✅ Completo |
 | 9 | Carrito: agregar, quitar, total | ✅ Completo |
-| 10 | Confirmación de pedido y descuento de stock | Pendiente |
+| 10 | Confirmación de pedido y descuento de stock | ✅ Completo |
 | 11 | Datos semilla | Pendiente |
 | 12 | Menú de consola | Pendiente |
 | 13 | Colección Postman y documentación final | Pendiente |
@@ -1090,3 +1090,130 @@ Los dos que más importan son `agregarNoDescuentaStock`, que prueba con números
 la regla de que el carrito no reserva, y `elStockSeControlaSobreElAcumulado`, que
 cubre el caso que se escapa fácil: dos agregados que individualmente entran pero
 juntos no.
+
+---
+
+## Paso 10 — Confirmación de pedido
+
+### Qué se hizo
+
+El núcleo del sistema: donde el carrito deja de ser una intención y se convierte
+en un comprobante, el stock baja y queda registrado por qué.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `service/PedidoFactory` | Patrón Factory: arma el pedido desde el carrito |
+| `service/PedidoService` | Confirmación transaccional e historial |
+| `service/MovimientoStockService` | Auditoría de entradas y salidas |
+| `dto/MovimientoStockDTO` | Movimiento para la API |
+| `controller/PedidoController` | `/pedidos` |
+| `controller/MovimientoStockController` | `/movimientos`, solo lectura |
+
+### Endpoints
+
+| Método | Ruta | |
+|---|---|---|
+| POST | `/pedidos/usuario/{idUsuario}` | Confirma el carrito → 201 + `Location` |
+| GET | `/pedidos/usuario/{idUsuario}` | Historial del cliente |
+| GET | `/pedidos/{idPedido}` · `/pedidos` | Consulta |
+| GET | `/movimientos?tipo=` · `/movimientos/producto/{id}` | Auditoría |
+
+**No hay PUT ni DELETE de pedidos, ni POST para crear uno a mano.** Faltan a
+propósito: el único camino a un pedido es confirmar un carrito (`DISEÑO.md` §4),
+y un comprobante no se edita ni se borra (`CONTEXTO_NEGOCIO.md` §6).
+
+### El patrón Factory
+
+Armar un pedido no es instanciar un objeto. Hay que recorrer cada línea del
+carrito, crear su contraparte, **congelar el precio unitario** del producto en
+ese instante, recalcular subtotales y sumar el total. Es lógica de creación no
+trivial, y tenerla en su propia clase evita que `PedidoService` se convierta en
+un método de cincuenta líneas.
+
+La factory construye la **estructura**: líneas, precios y total. No decide el
+`estado` ni valida stock — eso es política de negocio y queda en el Service. Así
+la firma coincide con la de `DISEÑO.md` §5.4 y la clase tiene una sola
+responsabilidad.
+
+### Una sola transacción
+
+La confirmación hace siete cosas: verificar el carrito, validar stock, armar el
+pedido, marcarlo pagado, persistirlo, descontar stock con su movimiento, y vaciar
+el carrito. Todo bajo un `@Transactional`.
+
+No puede quedar un pedido creado con el stock sin descontar, ni el stock
+descontado sin comprobante que lo justifique. O pasan las siete, o no pasa
+ninguna.
+
+### Por qué se valida todo antes de tocar nada
+
+Podría parecer redundante: si el descuento falla, la transacción revierte igual.
+Pero el recorrido previo cambia el mensaje de error. Sin él, un carrito con tres
+productos donde falla el tercero habría descontado los dos primeros antes de
+darse cuenta; aunque la base lo deshaga, el error reportado sería el de un estado
+intermedio. Validando de entrada se puede decir exactamente qué producto falta y
+cuánto.
+
+Hay un test que lo comprueba: con dos productos donde el segundo no alcanza,
+verifica que el stock del primero **siga intacto**.
+
+### Un DTO que no está en `DISEÑO.md`
+
+`MovimientoStockDTO`. La lista de `DISEÑO.md` §5.2 tiene seis y este no está,
+pero es técnicamente necesario: `MovimientoStock` tiene una relación LAZY con
+`Producto`, y con `open-in-view=false` devolver la entidad falla al serializarla.
+
+Es exactamente el segundo motivo por el que existe el patrón. `Categoria` y
+`Proveedor` sí se exponen como entidades porque no tienen relaciones que
+resolver — la diferencia no es de criterio sino de necesidad.
+
+### Bug encontrado por los tests
+
+`DELETE /pedidos/{id}` devolvía **500 en lugar de 405**. El handler catch-all de
+`Exception` se estaba tragando las excepciones propias de Spring MVC: cualquier
+método no soportado o `Content-Type` incorrecto salía como error interno del
+servidor, culpando al servidor de un error del cliente.
+
+Se agregaron tres handlers: `HttpRequestMethodNotSupportedException` → 405 con la
+cabecera de métodos permitidos, `HttpMediaTypeNotSupportedException` → 415, y
+`NoResourceFoundException` → 404 para rutas inexistentes.
+
+### Verificación
+
+```
+Tests run: 14, Failures: 0, Errors: 0   (unitarios)
+Tests run: 64, Failures: 0, Errors: 0   (integración)
+BUILD SUCCESS
+```
+
+Quince tests nuevos en `PedidoIT`. Los que sostienen las reglas:
+
+| Test | Qué prueba |
+|---|---|
+| `confirmarGeneraElPedido` | 201, estado `pagado`, medio `Transferencia`, total 10601.50 |
+| `confirmarDescuentaStock` | De 10 a 6 |
+| `alAgotarseSeDespublica` | Stock 0, `disponible: false`, y fuera del catálogo |
+| `confirmarRegistraMovimientos` | Un `salida` por línea, con el número de pedido |
+| `confirmarVaciaElCarrito` | Vacío, y la entidad sigue existiendo |
+| `elPrecioQuedaCongelado` | Se vende a 3500, se sube a 7000, el historial sigue diciendo **3500** |
+| `stockQueSeFueEntreMedio` | Otro cliente se llevó unidades → 409 con `faltante: 5` |
+| `elRechazoNoDejaRastro` | Sin pedido, sin movimientos, **sin tocar el stock del primer producto**, carrito intacto |
+| `elComprobanteNoSeEditaNiSeBorra` | DELETE y PUT → 405 |
+
+### El caso integrador, punta a punta
+
+Verificado contra el servidor levantado:
+
+1. Registro → usuario Cliente.
+2. El admin crea categoría y un producto con **2 unidades**.
+3. El cliente ve el catálogo: aparece.
+4. Agrega las 2 al carrito → total 7000.00.
+5. **El stock sigue en 2**: el carrito no reserva.
+6. Confirma → 201, pedido `pagado`, `Transferencia`, total 7000.00.
+7. **El stock queda en 0 y `disponible: false`.**
+8. El catálogo queda vacío.
+9. Queda el movimiento: `salida`, cantidad 2, "Venta - pedido #19".
+10. El carrito quedó en 0 líneas y total 0.
+11. Intentar volver a agregarlo → **409** "no esta disponible".
+12. `DELETE /pedidos/1` → **405** con `Permitidos: [GET]`.
+13. Ruta inexistente → **404** con el formato uniforme.

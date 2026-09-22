@@ -1,0 +1,343 @@
+package com.tpo.almacen.controller;
+
+import com.tpo.almacen.model.*;
+import com.tpo.almacen.repository.*;
+import com.tpo.almacen.service.PedidoService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** Test de integracion de la confirmacion de pedidos. Requiere MySQL andando. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class PedidoIT {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private UsuarioRepository usuarioRepository;
+    @Autowired private RolRepository rolRepository;
+    @Autowired private CategoriaRepository categoriaRepository;
+    @Autowired private ProductoRepository productoRepository;
+    @Autowired private CarritoRepository carritoRepository;
+    @Autowired private PedidoRepository pedidoRepository;
+    @Autowired private MovimientoStockRepository movimientoStockRepository;
+
+    private Usuario usuario;
+    private Categoria categoria;
+
+    private static final String DIRECCION = """
+            {"direccion": "Av. Siempreviva 742"}""";
+
+    @BeforeEach
+    void preparar() {
+        Rol cliente = rolRepository.findByTipo("Cliente").orElseThrow();
+        usuario = usuarioRepository.save(new Usuario(
+                "Ana", "Perez", "pedido.it@mail.com", "1155550000", "$2a$10$hash", cliente));
+        categoria = categoriaRepository.save(new Categoria("Pedido IT", "Categoria de prueba"));
+    }
+
+    private int id() { return usuario.getIdUsuario(); }
+
+    private Producto producto(String nombre, String precio, int stock) {
+        return productoRepository.save(new Producto(
+                nombre, "detalle", new BigDecimal(precio), stock, categoria));
+    }
+
+    private void alCarrito(Producto p, int cantidad) throws Exception {
+        mockMvc.perform(post("/carrito/" + id() + "/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idProducto": %d, "cantidad": %d}"""
+                                .formatted(p.getIdProducto(), cantidad)))
+                .andExpect(status().isOk());
+    }
+
+    // -------------------------------------------------------------- EL CAMINO
+
+    @Test
+    @DisplayName("Confirmar genera el comprobante con 201, estado pagado y total correcto")
+    void confirmarGeneraElPedido() throws Exception {
+        Producto yerba = producto("Yerba IT", "3500.00", 10);
+        Producto azucar = producto("Azucar IT", "1200.50", 10);
+        alCarrito(yerba, 2);
+        alCarrito(azucar, 3);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isCreated())
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.estado").value("pagado"))
+                .andExpect(jsonPath("$.medioPago").value("Transferencia"))
+                .andExpect(jsonPath("$.direccion").value("Av. Siempreviva 742"))
+                .andExpect(jsonPath("$.nombreUsuario").value("Ana Perez"))
+                .andExpect(jsonPath("$.detalles.length()").value(2))
+                // 2 x 3500.00 + 3 x 1200.50
+                .andExpect(jsonPath("$.total").value(10601.50))
+                .andExpect(jsonPath("$.fecha").exists());
+    }
+
+    @Test
+    @DisplayName("Confirmar descuenta el stock de cada producto")
+    void confirmarDescuentaStock() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 4);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+
+        Producto recargado = productoRepository.findById(yerba.getIdProducto()).orElseThrow();
+        assertEquals(6, recargado.getStockActual());
+        assertTrue(recargado.getDisponible());
+    }
+
+    @Test
+    @DisplayName("Comprar el ultimo producto lo despublica del catalogo")
+    void alAgotarseSeDespublica() throws Exception {
+        Producto ultimo = producto("Ultimo IT", "1000.00", 2);
+        alCarrito(ultimo, 2);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+
+        Producto recargado = productoRepository.findById(ultimo.getIdProducto()).orElseThrow();
+        assertEquals(0, recargado.getStockActual());
+        assertFalse(recargado.getDisponible(),
+                "Un producto agotado no debe poder seguir comprandose");
+
+        String catalogo = mockMvc.perform(get("/productos"))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(catalogo.contains("Ultimo IT"));
+    }
+
+    @Test
+    @DisplayName("Confirmar registra un movimiento de salida por linea")
+    void confirmarRegistraMovimientos() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        Producto azucar = producto("Azucar IT", "500.00", 10);
+        alCarrito(yerba, 2);
+        alCarrito(azucar, 3);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+
+        var movimientos = movimientoStockRepository
+                .findByProducto_IdProductoOrderByFechaDesc(yerba.getIdProducto());
+        assertEquals(1, movimientos.size());
+        assertEquals("salida", movimientos.get(0).getTipo());
+        assertEquals(2, movimientos.get(0).getCantidad());
+        assertTrue(movimientos.get(0).getDetalle().startsWith("Venta - pedido #"));
+
+        mockMvc.perform(get("/movimientos").param("tipo", "salida"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].tipo").value("salida"));
+    }
+
+    @Test
+    @DisplayName("Confirmar vacia el carrito pero conserva la entidad")
+    void confirmarVaciaElCarrito() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 2);
+        Integer idCarrito = carritoRepository.findByUsuario_IdUsuario(id())
+                .orElseThrow().getIdCarrito();
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+
+        mockMvc.perform(get("/carrito/" + id()))
+                .andExpect(jsonPath("$.detalles").isEmpty())
+                .andExpect(jsonPath("$.sumaTotal").value(0.00));
+
+        assertTrue(carritoRepository.findById(idCarrito).isPresent(),
+                "El carrito se vacia para reutilizarlo, no se borra");
+    }
+
+    // -------------------------------------------------------- PRECIO CONGELADO
+
+    @Test
+    @DisplayName("Cambiar el precio despues no altera un comprobante ya emitido")
+    void elPrecioQuedaCongelado() throws Exception {
+        Producto yerba = producto("Yerba IT", "3500.00", 10);
+        alCarrito(yerba, 2);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(jsonPath("$.detalles[0].precioUnitario").value(3500.00))
+                .andExpect(jsonPath("$.total").value(7000.00));
+
+        // El almacen duplica el precio despues de la venta.
+        yerba.setPrecio(new BigDecimal("7000.00"));
+        productoRepository.save(yerba);
+
+        mockMvc.perform(get("/pedidos/usuario/" + id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].detalles[0].precioUnitario").value(3500.00))
+                .andExpect(jsonPath("$[0].total").value(7000.00));
+    }
+
+    // ------------------------------------------------------------ LOS RECHAZOS
+
+    @Test
+    @DisplayName("Confirmar un carrito vacio devuelve 409")
+    void carritoVacio() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 1);
+        mockMvc.perform(delete("/carrito/" + id()));
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje")
+                        .value("El carrito esta vacio, no hay nada que confirmar"));
+    }
+
+    @Test
+    @DisplayName("Confirmar sin carrito devuelve 404")
+    void sinCarrito() throws Exception {
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Confirmar sin direccion devuelve 400")
+    void sinDireccion() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 1);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"direccion": ""}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores.direccion")
+                        .value("La direccion de envio es obligatoria"));
+    }
+
+    @Test
+    @DisplayName("Si el stock bajo despues de armar el carrito, confirmar devuelve 409")
+    void stockQueSeFueEntreMedio() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 8);
+
+        // Otro cliente se llevo unidades mientras este armaba el carrito.
+        yerba.setStockActual(3);
+        productoRepository.save(yerba);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errores.producto").value("Yerba IT"))
+                .andExpect(jsonPath("$.errores.solicitado").value("8"))
+                .andExpect(jsonPath("$.errores.disponible").value("3"))
+                .andExpect(jsonPath("$.errores.faltante").value("5"));
+    }
+
+    @Test
+    @DisplayName("Un rechazo no deja pedido, ni descuenta stock, ni vacia el carrito")
+    void elRechazoNoDejaRastro() throws Exception {
+        Producto ok = producto("Alcanza IT", "1000.00", 100);
+        Producto falla = producto("NoAlcanza IT", "1000.00", 10);
+        alCarrito(ok, 5);
+        alCarrito(falla, 5);
+
+        // El segundo producto se queda sin stock suficiente.
+        falla.setStockActual(1);
+        productoRepository.save(falla);
+
+        long pedidosAntes = pedidoRepository.count();
+        long movimientosAntes = movimientoStockRepository.count();
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isConflict());
+
+        assertEquals(pedidosAntes, pedidoRepository.count(),
+                "No debe haber quedado un pedido a medio crear");
+        assertEquals(movimientosAntes, movimientoStockRepository.count(),
+                "No debe haber quedado ningun movimiento de stock");
+
+        // El producto que si alcanzaba tampoco se toco.
+        assertEquals(100, productoRepository.findById(ok.getIdProducto())
+                .orElseThrow().getStockActual(),
+                "La validacion previa evita descontar productos de lineas anteriores");
+
+        mockMvc.perform(get("/carrito/" + id()))
+                .andExpect(jsonPath("$.detalles.length()").value(2));
+    }
+
+    @Test
+    @DisplayName("Confirmar con un producto dado de baja devuelve 409 nombrandolo")
+    void productoDadoDeBajaEnElCarrito() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 2);
+
+        yerba.setDisponible(false);
+        productoRepository.save(yerba);
+
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje")
+                        .value(org.hamcrest.Matchers.containsString("Yerba IT")));
+    }
+
+    // ------------------------------------------------------------- HISTORIAL
+
+    @Test
+    @DisplayName("El historial devuelve los pedidos del usuario con sus lineas")
+    void historial() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 100);
+        alCarrito(yerba, 2);
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+
+        alCarrito(yerba, 1);
+        mockMvc.perform(post("/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+
+        mockMvc.perform(get("/pedidos/usuario/" + id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].detalles.length()").value(1));
+    }
+
+    @Test
+    @DisplayName("GET /pedidos/{id} inexistente devuelve 404")
+    void pedidoInexistente() throws Exception {
+        mockMvc.perform(get("/pedidos/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("No existe Pedido con id 999999"));
+    }
+
+    @Test
+    @DisplayName("No existe forma de borrar ni editar un pedido confirmado")
+    void elComprobanteNoSeEditaNiSeBorra() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 1);
+        String respuesta = mockMvc.perform(post("/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andReturn().getResponse().getContentAsString();
+        int idPedido = Integer.parseInt(respuesta.split("\"idPedido\":")[1].split(",")[0]);
+
+        // 405 Method Not Allowed: la ruta existe pero el verbo no esta soportado.
+        mockMvc.perform(delete("/pedidos/" + idPedido))
+                .andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(put("/pedidos/" + idPedido)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isMethodNotAllowed());
+
+        assertTrue(pedidoRepository.findById(idPedido).isPresent());
+    }
+}

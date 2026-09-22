@@ -8,6 +8,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -142,6 +145,51 @@ public class ManejadorGlobalErrores {
         return ResponseEntity.badRequest().body(ErrorResponse.de(400, "Bad Request",
                 "El parametro '" + ex.getName() + "' debe ser de tipo " + esperado,
                 req.getRequestURI()));
+    }
+
+    /**
+     * 405 — la ruta existe pero no acepta ese verbo.
+     *
+     * <p>Es la respuesta correcta a intentar {@code DELETE /pedidos/3}: un
+     * pedido confirmado es un comprobante y no se borra
+     * (CONTEXTO_NEGOCIO.md §6). El 405 dice justamente eso, que la operacion no
+     * esta permitida sobre ese recurso, y la cabecera {@code Allow} informa
+     * cuales si lo estan.</p>
+     *
+     * <p>Sin este handler, la excepcion caia en el catch-all y salia como 500:
+     * un error del servidor cuando en realidad el servidor esta funcionando
+     * bien y quien se equivoco fue el cliente.</p>
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> metodoNoSoportado(HttpRequestMethodNotSupportedException ex,
+                                                           HttpServletRequest req) {
+        String permitidos = ex.getSupportedHttpMethods() == null ? ""
+                : ex.getSupportedHttpMethods().toString();
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(
+                ErrorResponse.de(405, "Method Not Allowed",
+                        "El metodo " + ex.getMethod() + " no esta permitido para este recurso"
+                                + (permitidos.isEmpty() ? "" : ". Permitidos: " + permitidos),
+                        req.getRequestURI()));
+    }
+
+    /** 415 — el cuerpo llego con un Content-Type que la API no acepta. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> tipoDeContenidoNoSoportado(
+            HttpMediaTypeNotSupportedException ex, HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(
+                ErrorResponse.de(415, "Unsupported Media Type",
+                        "El tipo de contenido " + ex.getContentType()
+                                + " no esta soportado. Usar application/json",
+                        req.getRequestURI()));
+    }
+
+    /** 404 — la ruta no corresponde a ningun endpoint. */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> rutaInexistente(NoResourceFoundException ex,
+                                                         HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                ErrorResponse.de(404, "Not Found",
+                        "No existe el endpoint " + req.getRequestURI(), req.getRequestURI()));
     }
 
     /**
