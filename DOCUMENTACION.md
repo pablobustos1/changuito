@@ -22,7 +22,7 @@ base para el criterio *Comprensión individual*, que es el de mayor peso.
 | 6 | CRUD de Categoria y Proveedor | ✅ Completo |
 | 7 | Usuario y login | ✅ Completo |
 | 8 | Producto: ABM, catálogo y stock | ✅ Completo |
-| 9 | Carrito: agregar, quitar, total | Pendiente |
+| 9 | Carrito: agregar, quitar, total | ✅ Completo |
 | 10 | Confirmación de pedido y descuento de stock | Pendiente |
 | 11 | Datos semilla | Pendiente |
 | 12 | Menú de consola | Pendiente |
@@ -986,3 +986,107 @@ Dieciséis tests nuevos en `ProductoIT`. Los que sostienen las reglas:
 
 El último verifica algo que se pasa por alto fácil: que al rechazar la operación
 el stock no haya quedado a medio modificar.
+
+---
+
+## Paso 9 — Carrito
+
+### Qué se hizo
+
+`CarritoService` y `CarritoController`. Cubre tres casos de uso del cliente:
+agregar al carrito, ver el total, y quitar o vaciar.
+
+### Endpoints
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/carrito/{idUsuario}` | Carrito con líneas, `cantidadItems` y `sumaTotal` |
+| POST | `/carrito/{idUsuario}/items` | Agrega producto, o **suma** si ya estaba |
+| PUT | `/carrito/{idUsuario}/items/{idProducto}` | **Reemplaza** la cantidad |
+| DELETE | `/carrito/{idUsuario}/items/{idProducto}` | Saca una línea |
+| DELETE | `/carrito/{idUsuario}` | Vacía el carrito |
+
+### El `idUsuario` en la ruta
+
+Esta entrega no tiene sesión ni token. El login devuelve el `UsuarioDTO` y el
+cliente se queda con el id, que después manda en cada llamada. Es una
+consecuencia directa de haber dejado JWT para la Etapa 2: cuando exista sesión,
+el id saldrá del token y desaparecerá de la URL.
+
+La línea se identifica por el producto y no por su `idDetalleCarrito`, porque
+desde afuera lo que importa es "el arroz que tengo en el carrito", no el número
+interno de esa fila.
+
+### POST suma, PUT reemplaza
+
+Son dos operaciones distintas: "agregame 2 más" y "quiero 2 en total". Agregar
+dos veces el mismo producto no crea una segunda línea — un carrito con el mismo
+producto en dos renglones sería confuso y complicaría el total.
+
+### El stock se controla sobre el acumulado
+
+Agregar 3 y después 3 más de un producto con 5 unidades tiene que fallar, aunque
+cada pedido por separado entre. La validación se hace sobre la cantidad que
+quedaría en el carrito, no sobre la que se está agregando.
+
+### El carrito no reserva stock
+
+Agregar no descuenta nada (`CONTEXTO_NEGOCIO.md` §3.3). Se valida que haya stock
+suficiente en ese momento para avisar temprano, pero es informativo: entre que
+alguien agrega algo y confirma, otro cliente pudo llevarse las últimas unidades.
+La validación que decide es la de `PedidoService` al confirmar.
+
+Si el carrito reservara, dos personas mirando el mismo producto sin intención
+real de comprar bloquearían mercadería.
+
+### Una consulta no crea filas
+
+`GET` sobre un usuario que nunca compró devuelve un carrito vacío **sin
+persistirlo**. El carrito real se crea recién al agregar el primer producto. Un
+`GET` que inserta una fila es un efecto secundario escondido en una lectura.
+
+### El total se recalcula desde cero
+
+Nunca se suma ni se resta sobre el valor anterior. Acumular haría que un error de
+redondeo, una vez introducido, quedara pegado para siempre. Recalcular desde las
+líneas mantiene el total siempre consistente con lo que el carrito contiene.
+
+Es también el momento en que se toma el precio vigente del producto: el carrito
+no congela precios, a diferencia del pedido.
+
+### Vaciar conserva la entidad
+
+Se limpian las líneas, no se borra el carrito (`CONTEXTO_NEGOCIO.md` §6). El
+`orphanRemoval` de la composición borra las filas de `DETALLECARRITO`
+automáticamente al sacarlas de la colección.
+
+### Verificación
+
+```
+Tests run: 14, Failures: 0, Errors: 0   (unitarios)
+Tests run: 49, Failures: 0, Errors: 0   (integración)
+BUILD SUCCESS
+```
+
+Catorce tests nuevos en `CarritoIT`:
+
+| Test | Qué prueba |
+|---|---|
+| `verNoCreaCarrito` | Consulta el repository y confirma que no hay fila |
+| `agregarCreaElCarritoYCalculaTotal` | 2 × 3500 → subtotal y total en 7000 |
+| `totalDeVariasLineas` | 2 × 3500 + 3 × 1200.50 = **10601.50** |
+| `agregarDosVecesSumaCantidad` | Una sola línea con cantidad 5 |
+| `elStockSeControlaSobreElAcumulado` | 3 + 3 sobre stock 5 → 409 con `solicitado: 6` |
+| `agregarNoDescuentaStock` | Tras agregar 4, el stock sigue en 10 |
+| `noSeAgregaUnProductoDadoDeBaja` | 409 |
+| `cantidadCeroEsInvalida` | 400 |
+| `actualizarCantidadReemplaza` | De 5 a 2 queda en **2**, no en 7 |
+| `lineaInexistente` | 404 |
+| `quitarLinea` | Queda una línea y el total se recalcula |
+| `vaciarConservaElCarrito` | Total en 0 **y la entidad sigue en la base** |
+| `unCarritoActivoPorUsuario` | Tras vaciar y volver a agregar, sigue habiendo uno solo |
+
+Los dos que más importan son `agregarNoDescuentaStock`, que prueba con números
+la regla de que el carrito no reserva, y `elStockSeControlaSobreElAcumulado`, que
+cubre el caso que se escapa fácil: dos agregados que individualmente entran pero
+juntos no.
