@@ -19,7 +19,7 @@ import java.util.List;
  * {@link UsuarioDTO}, que no tiene campo para la contrasena.</p>
  */
 @RestController
-@RequestMapping("/usuarios")
+@RequestMapping("/api/usuarios")
 @Tag(name = "Usuarios", description = "Registro y consulta de usuarios")
 public class UsuarioController {
 
@@ -35,7 +35,7 @@ public class UsuarioController {
     public ResponseEntity<UsuarioDTO> registrar(@Valid @RequestBody UsuarioRegistroRequest datos) {
         UsuarioDTO creado = usuarioService.registrar(datos);
         return ResponseEntity
-                .created(URI.create("/usuarios/" + creado.idUsuario()))
+                .created(URI.create("/api/usuarios/" + creado.idUsuario()))
                 .body(creado);
     }
 

@@ -21,7 +21,7 @@ import java.util.List;
  * operaciones que faltan faltan a proposito.</p>
  */
 @RestController
-@RequestMapping("/pedidos")
+@RequestMapping("/api/pedidos")
 @Tag(name = "Pedidos", description = "Confirmacion de compras e historial")
 public class PedidoController {
 
@@ -44,7 +44,7 @@ public class PedidoController {
                                                @Valid @RequestBody ConfirmarPedidoRequest datos) {
         PedidoDTO pedido = pedidoService.confirmar(idUsuario, datos);
         return ResponseEntity
-                .created(URI.create("/pedidos/" + pedido.idPedido()))
+                .created(URI.create("/api/pedidos/" + pedido.idPedido()))
                 .body(pedido);
     }
 

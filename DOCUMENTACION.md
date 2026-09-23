@@ -1432,3 +1432,69 @@ Y contra la consola real, alimentada por stdin:
 - ALERTAS: separa 1 agotado de 1 por agotarse.
 - Stock ordenado ascendente: 18 productos, los dos críticos arriba.
 - Alta de proveedor con teléfono `11-2233-4455`: rechazado, reintento, aceptado.
+
+---
+
+## Alineación con el material de APIs REST y Postman
+
+La cátedra publicó un documento específico sobre endpoints y Postman que fija
+cómo se evalúa la Etapa 1:
+
+> *"El día de la defensa **NO se ejecutará ningún método main desde el IDE**.
+> Deberán tener levantado su servidor de Spring Boot y demostrar todo el flujo
+> del CRUD ejecutando **peticiones reales desde Postman en vivo**."*
+
+Eso resuelve la duda que estaba abierta desde el Paso 2: la entrega se demuestra
+por **API REST**, no por consola. El menú de consola se conserva porque es la
+mejor evidencia de que la arquitectura por capas funciona —dos clientes sobre la
+misma lógica— pero no es lo que se evalúa.
+
+### Prefijo `/api`
+
+Todos los controllers pasaron de `/productos` a `/api/productos`. El material usa
+esa forma en cada ejemplo, incluido el código: `@RequestMapping("/api/productos")`.
+Sin el prefijo, un docente que escriba la URL siguiendo su propio material
+recibiría un 404.
+
+Esto se aparta de `CONTEXTO_NEGOCIO.md` §2, que nombra el registro como
+`POST /usuarios`. Se priorizó el material de evaluación sobre la nomenclatura del
+documento de negocio; el recurso y su comportamiento son los mismos.
+
+La documentación de la API sigue en `/docs` y `/v3/api-docs`, fuera del prefijo:
+no son recursos del dominio.
+
+### Environment de Postman
+
+El material pide un Environment llamado `Local` con la variable `base_url`. Se
+agregó `docs/Local.postman_environment.json` y la colección pasó de usar una
+variable de colección `baseUrl` a `{{base_url}}`.
+
+### Reordenamiento de la colección
+
+El requisito es *"al menos 5 llamadas parametrizadas: GET de toda la lista, GET
+por ID, POST, PUT y un DELETE completo"*. La colección ahora abre con la carpeta
+**1. CRUD de Productos (los 5 verbos del TPO)**, que tiene exactamente esas cinco
+encadenadas —el POST guarda el id que usan las tres siguientes— más una sexta que
+demuestra que la baja fue lógica.
+
+El DELETE físico quedó documentado aparte, en la carpeta de Categorías, con una
+petición posterior que verifica el 404.
+
+### Verificación contra el servidor
+
+| Petición | Resultado |
+|---|---|
+| `GET /api/productos` | 200 |
+| `POST /api/productos` | 201 + `Location: /api/productos/19` |
+| `GET /api/productos/19` | 200 |
+| `PUT /api/productos/19` con `stockActual: 99999` | 200, stock sigue en **10** |
+| `DELETE /api/productos/19` | 204 |
+| `GET /api/productos/19` después del DELETE | 200 con `disponible: false` |
+| JSON sin una coma | **400** |
+| `Content-Type: text/plain` | **415** |
+| `GET /productos` (ruta vieja) | 404 — el prefijo es obligatorio |
+| `GET /api/productos/abc` | 400 |
+| `GET /api/productos/999999` | 404 |
+| `DELETE /api/pedidos/1` | 405 |
+
+Los 80 tests siguen en verde tras el cambio de rutas.

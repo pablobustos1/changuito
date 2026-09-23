@@ -365,6 +365,37 @@ estado en los Controllers, habría habido que reescribirla entera.
 
 ---
 
+## El mapeo que pide el material de la cátedra
+
+La diapositiva de "Mapeo de Endpoints" pide relacionar los métodos del DAO con
+los verbos HTTP. Este es el cuadro con nuestro código:
+
+| Método del Service | Verbo | Endpoint | Qué hace |
+|---|---|---|---|
+| `listarCatalogo()` | GET | `/api/productos` | Lista completa |
+| `obtener(id)` | GET | `/api/productos/{id}` | Uno por id |
+| `crear(request)` | POST | `/api/productos` | Crea. 201 + `Location` |
+| `actualizar(id, request)` | PUT | `/api/productos/{id}` | Reemplaza |
+| `darDeBaja(id)` | DELETE | `/api/productos/{id}` | 204 |
+
+Y el desafío de la diapositiva —"si tenían `buscarPorPrecioMayorA(double)`,
+¿cómo lo expondrían?"— está resuelto en dos lugares del proyecto con
+`@RequestParam`: `/api/productos?idCategoria=1` y
+`/api/productos/stock?umbral=5`.
+
+## Los códigos de estado que pide el material
+
+| Código | Cómo reproducirlo en la demo |
+|---|---|
+| **201** | `POST /api/productos` con un body válido |
+| **204** | `DELETE /api/categorias/{id}` |
+| **400** | Borrar una coma del JSON del Body — el ejercicio exacto de la cátedra |
+| **415** | Poner el Body en modo **Text** en vez de JSON |
+| **401** | `POST /api/auth/login` con la contraseña mal |
+| **404** | `GET /api/productos/999999` |
+| **405** | `DELETE /api/pedidos/1` |
+| **409** | Agregar al carrito más unidades de las que hay |
+
 ## Preguntas que conviene tener preparadas
 
 Cosas del proyecto que un evaluador atento va a notar.
@@ -407,6 +438,14 @@ Porque dos personas mirando el mismo producto sin intención real de comprar
 bloquearían mercadería. La validación real ocurre al confirmar, que es el momento
 en que la compra es intencional. Hay un test, `agregarNoDescuentaStock`, que
 comprueba que tras agregar 4 unidades el stock sigue en 10.
+
+**¿Por qué las rutas llevan `/api`?**
+
+Para separar la API de cualquier recurso que el servidor sirva por fuera de
+ella. Hoy conviven con la documentación en `/docs` y `/v3/api-docs`, y en la
+Etapa 2, cuando el front-end se sirva desde el mismo host, el prefijo evita que
+una ruta de la interfaz choque con una de la API. Es además la convención que
+usa el material de la cátedra.
 
 **Si te piden modificar algo en vivo**
 

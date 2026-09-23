@@ -63,7 +63,7 @@ class ProductoIT {
         guardar("Visible IT", "100.00", 10, true);
         guardar("Oculto IT", "200.00", 10, false);
 
-        String respuesta = mockMvc.perform(get("/productos"))
+        String respuesta = mockMvc.perform(get("/api/productos"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -78,7 +78,7 @@ class ProductoIT {
         guardar("Visible IT", "100.00", 10, true);
         guardar("Oculto IT", "200.00", 10, false);
 
-        String respuesta = mockMvc.perform(get("/productos/todos"))
+        String respuesta = mockMvc.perform(get("/api/productos/todos"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -91,7 +91,7 @@ class ProductoIT {
     void catalogoFiltraPorCategoria() throws Exception {
         guardar("DeEstaCategoria IT", "100.00", 10, true);
 
-        mockMvc.perform(get("/productos").param("idCategoria",
+        mockMvc.perform(get("/api/productos").param("idCategoria",
                         String.valueOf(categoria.getIdCategoria())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nombre").value("DeEstaCategoria IT"))
@@ -101,7 +101,7 @@ class ProductoIT {
     @Test
     @DisplayName("Filtrar por una categoria inexistente devuelve 404")
     void categoriaInexistenteEnFiltro() throws Exception {
-        mockMvc.perform(get("/productos").param("idCategoria", "999999"))
+        mockMvc.perform(get("/api/productos").param("idCategoria", "999999"))
                 .andExpect(status().isNotFound());
     }
 
@@ -110,7 +110,7 @@ class ProductoIT {
     @Test
     @DisplayName("POST /productos crea con 201 y queda disponible")
     void creaProducto() throws Exception {
-        mockMvc.perform(post("/productos")
+        mockMvc.perform(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpoProducto("Yerba IT", "3500.50", 20)))
                 .andExpect(status().isCreated())
@@ -124,7 +124,7 @@ class ProductoIT {
     @Test
     @DisplayName("Un producto creado con stock 0 nace no disponible")
     void productoSinStockNaceOculto() throws Exception {
-        mockMvc.perform(post("/productos")
+        mockMvc.perform(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpoProducto("SinStock IT", "100.00", 0)))
                 .andExpect(status().isCreated())
@@ -134,7 +134,7 @@ class ProductoIT {
     @Test
     @DisplayName("POST /productos con precio cero devuelve 400")
     void rechazaPrecioInvalido() throws Exception {
-        mockMvc.perform(post("/productos")
+        mockMvc.perform(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpoProducto("Gratis IT", "0.00", 5)))
                 .andExpect(status().isBadRequest())
@@ -144,7 +144,7 @@ class ProductoIT {
     @Test
     @DisplayName("POST /productos con categoria inexistente devuelve 404")
     void rechazaCategoriaInexistente() throws Exception {
-        mockMvc.perform(post("/productos")
+        mockMvc.perform(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Huerfano IT", "detalle": "d", "precio": 100.00,
@@ -158,7 +158,7 @@ class ProductoIT {
     void actualizarIgnoraElStock() throws Exception {
         Producto producto = guardar("Original IT", "100.00", 7, true);
 
-        mockMvc.perform(put("/productos/" + producto.getIdProducto())
+        mockMvc.perform(put("/api/productos/" + producto.getIdProducto())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpoProducto("Renombrado IT", "150.00", 9999)))
                 .andExpect(status().isOk())
@@ -176,10 +176,10 @@ class ProductoIT {
         Producto producto = guardar("ABorrar IT", "100.00", 10, true);
         int id = producto.getIdProducto();
 
-        mockMvc.perform(delete("/productos/" + id)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/productos/" + id)).andExpect(status().isNoContent());
 
         // La fila sigue existiendo.
-        mockMvc.perform(get("/productos/" + id))
+        mockMvc.perform(get("/api/productos/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.disponible").value(false));
 
@@ -187,7 +187,7 @@ class ProductoIT {
                 "La baja logica no debe borrar la fila");
 
         // Pero ya no esta en el catalogo.
-        String catalogo = mockMvc.perform(get("/productos"))
+        String catalogo = mockMvc.perform(get("/api/productos"))
                 .andReturn().getResponse().getContentAsString();
         assertFalse(catalogo.contains("ABorrar IT"));
     }
@@ -197,7 +197,7 @@ class ProductoIT {
     void noSePublicaSinStock() throws Exception {
         Producto agotado = guardar("Agotado IT", "100.00", 0, false);
 
-        mockMvc.perform(patch("/productos/" + agotado.getIdProducto() + "/activar"))
+        mockMvc.perform(patch("/api/productos/" + agotado.getIdProducto() + "/activar"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
                         .value(org.hamcrest.Matchers.containsString("no tiene stock")));
@@ -208,7 +208,7 @@ class ProductoIT {
     void reactivaConStock() throws Exception {
         Producto producto = guardar("Vuelve IT", "100.00", 4, false);
 
-        mockMvc.perform(patch("/productos/" + producto.getIdProducto() + "/activar"))
+        mockMvc.perform(patch("/api/productos/" + producto.getIdProducto() + "/activar"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.disponible").value(true));
     }
@@ -222,7 +222,7 @@ class ProductoIT {
         guardar("Poquito IT", "100.00", 2, true);
         guardar("DeSobra IT", "100.00", 500, true);
 
-        String conUmbral3 = mockMvc.perform(get("/productos/stock").param("umbral", "3"))
+        String conUmbral3 = mockMvc.perform(get("/api/productos/stock").param("umbral", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].stockActual").value(0))
                 .andReturn().getResponse().getContentAsString();

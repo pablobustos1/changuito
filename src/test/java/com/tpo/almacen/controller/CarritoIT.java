@@ -59,7 +59,7 @@ class CarritoIT {
     @Test
     @DisplayName("Ver el carrito de un usuario que nunca compro no crea ninguna fila")
     void verNoCreaCarrito() throws Exception {
-        mockMvc.perform(get("/carrito/" + id()))
+        mockMvc.perform(get("/api/carrito/" + id()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idCarrito").doesNotExist())
                 .andExpect(jsonPath("$.detalles").isEmpty())
@@ -72,7 +72,7 @@ class CarritoIT {
     @Test
     @DisplayName("Ver el carrito de un usuario inexistente devuelve 404")
     void usuarioInexistente() throws Exception {
-        mockMvc.perform(get("/carrito/999999"))
+        mockMvc.perform(get("/api/carrito/999999"))
                 .andExpect(status().isNotFound());
     }
 
@@ -83,7 +83,7 @@ class CarritoIT {
     void agregarCreaElCarritoYCalculaTotal() throws Exception {
         Producto yerba = producto("Yerba IT", "3500.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(yerba.getIdProducto(), 2)))
                 .andExpect(status().isOk())
@@ -102,11 +102,11 @@ class CarritoIT {
         Producto yerba = producto("Yerba IT", "3500.00", 10);
         Producto azucar = producto("Azucar IT", "1200.50", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 2)));
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(azucar.getIdProducto(), 3)))
                 .andExpect(status().isOk())
@@ -121,11 +121,11 @@ class CarritoIT {
     void agregarDosVecesSumaCantidad() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 2)));
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(yerba.getIdProducto(), 3)))
                 .andExpect(status().isOk())
@@ -140,13 +140,13 @@ class CarritoIT {
         Producto escaso = producto("Escaso IT", "100.00", 5);
 
         // 3 entran.
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(escaso.getIdProducto(), 3)))
                 .andExpect(status().isOk());
 
         // 3 mas tambien entrarian por separado, pero 6 en total no.
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(escaso.getIdProducto(), 3)))
                 .andExpect(status().isConflict())
@@ -159,7 +159,7 @@ class CarritoIT {
     void agregarNoDescuentaStock() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 4)));
 
@@ -175,7 +175,7 @@ class CarritoIT {
         oculto.setDisponible(false);
         productoRepository.save(oculto);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(oculto.getIdProducto(), 1)))
                 .andExpect(status().isConflict())
@@ -188,7 +188,7 @@ class CarritoIT {
     void cantidadCeroEsInvalida() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(agregar(yerba.getIdProducto(), 0)))
                 .andExpect(status().isBadRequest())
@@ -202,11 +202,11 @@ class CarritoIT {
     void actualizarCantidadReemplaza() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 5)));
 
-        mockMvc.perform(put("/carrito/" + id() + "/items/" + yerba.getIdProducto())
+        mockMvc.perform(put("/api/carrito/" + id() + "/items/" + yerba.getIdProducto())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"cantidad": 2}"""))
@@ -220,11 +220,11 @@ class CarritoIT {
     @DisplayName("Modificar una linea que no esta en el carrito devuelve 404")
     void lineaInexistente() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 1)));
 
-        mockMvc.perform(put("/carrito/" + id() + "/items/999999")
+        mockMvc.perform(put("/api/carrito/" + id() + "/items/999999")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"cantidad": 2}"""))
@@ -239,14 +239,14 @@ class CarritoIT {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
         Producto azucar = producto("Azucar IT", "500.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 2)));
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(azucar.getIdProducto(), 2)));
 
-        mockMvc.perform(delete("/carrito/" + id() + "/items/" + yerba.getIdProducto()))
+        mockMvc.perform(delete("/api/carrito/" + id() + "/items/" + yerba.getIdProducto()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.detalles.length()").value(1))
                 .andExpect(jsonPath("$.detalles[0].nombreProducto").value("Azucar IT"))
@@ -257,17 +257,17 @@ class CarritoIT {
     @DisplayName("Vaciar deja el carrito en cero pero conserva la entidad")
     void vaciarConservaElCarrito() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 3)));
 
         Integer idCarrito = carritoRepository.findByUsuario_IdUsuario(id())
                 .orElseThrow().getIdCarrito();
 
-        mockMvc.perform(delete("/carrito/" + id()))
+        mockMvc.perform(delete("/api/carrito/" + id()))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/carrito/" + id()))
+        mockMvc.perform(get("/api/carrito/" + id()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.detalles").isEmpty())
                 .andExpect(jsonPath("$.sumaTotal").value(0.00));
@@ -282,11 +282,11 @@ class CarritoIT {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
         Producto azucar = producto("Azucar IT", "500.00", 10);
 
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(yerba.getIdProducto(), 1)));
-        mockMvc.perform(delete("/carrito/" + id()));
-        mockMvc.perform(post("/carrito/" + id() + "/items")
+        mockMvc.perform(delete("/api/carrito/" + id()));
+        mockMvc.perform(post("/api/carrito/" + id() + "/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(agregar(azucar.getIdProducto(), 1)));
 

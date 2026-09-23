@@ -50,7 +50,7 @@ class CategoriaYProveedorIT {
     @Test
     @DisplayName("POST /categorias crea y devuelve 201 con Location")
     void creaCategoria() throws Exception {
-        mockMvc.perform(post("/categorias")
+        mockMvc.perform(post("/api/categorias")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Bebidas IT", "detalle": "Gaseosas y aguas"}"""))
@@ -65,7 +65,7 @@ class CategoriaYProveedorIT {
     void rechazaCategoriaDuplicada() throws Exception {
         categoriaRepository.save(new Categoria("Limpieza IT", "Articulos de limpieza"));
 
-        mockMvc.perform(post("/categorias")
+        mockMvc.perform(post("/api/categorias")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "limpieza it", "detalle": "otro detalle"}"""))
@@ -77,7 +77,7 @@ class CategoriaYProveedorIT {
     @Test
     @DisplayName("POST /categorias sin nombre devuelve 400 detallando el campo")
     void rechazaCategoriaInvalida() throws Exception {
-        mockMvc.perform(post("/categorias")
+        mockMvc.perform(post("/api/categorias")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "   ", "detalle": ""}"""))
@@ -89,7 +89,7 @@ class CategoriaYProveedorIT {
     @Test
     @DisplayName("GET /categorias/{id} inexistente devuelve 404")
     void categoriaInexistente() throws Exception {
-        mockMvc.perform(get("/categorias/999999"))
+        mockMvc.perform(get("/api/categorias/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("No existe Categoria con id 999999"));
     }
@@ -102,7 +102,7 @@ class CategoriaYProveedorIT {
         productoRepository.save(new Producto(
                 "Producto IT", "detalle", new BigDecimal("100.00"), 5, categoria));
 
-        mockMvc.perform(delete("/categorias/" + categoria.getIdCategoria()))
+        mockMvc.perform(delete("/api/categorias/" + categoria.getIdCategoria()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
                         .value(org.hamcrest.Matchers.containsString("tiene productos asignados")));
@@ -114,10 +114,10 @@ class CategoriaYProveedorIT {
         Categoria categoria = categoriaRepository.save(
                 new Categoria("Libre IT", "Sin productos"));
 
-        mockMvc.perform(delete("/categorias/" + categoria.getIdCategoria()))
+        mockMvc.perform(delete("/api/categorias/" + categoria.getIdCategoria()))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/categorias/" + categoria.getIdCategoria()))
+        mockMvc.perform(get("/api/categorias/" + categoria.getIdCategoria()))
                 .andExpect(status().isNotFound());
     }
 
@@ -127,7 +127,7 @@ class CategoriaYProveedorIT {
     @DisplayName("Ciclo completo del proveedor: alta, consulta, modificacion, baja y reactivacion")
     void cicloCompletoDeProveedor() throws Exception {
         // ALTA
-        String respuesta = mockMvc.perform(post("/proveedores")
+        String respuesta = mockMvc.perform(post("/api/proveedores")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Distribuidora IT", "direccion": "Calle 1",
@@ -139,12 +139,12 @@ class CategoriaYProveedorIT {
         int id = json.readTree(respuesta).get("idProveedor").asInt();
 
         // CONSULTA
-        mockMvc.perform(get("/proveedores/" + id))
+        mockMvc.perform(get("/api/proveedores/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nombre").value("Distribuidora IT"));
 
         // MODIFICACION
-        mockMvc.perform(put("/proveedores/" + id)
+        mockMvc.perform(put("/api/proveedores/" + id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Distribuidora IT", "direccion": "Calle 2 renovada",
@@ -153,28 +153,28 @@ class CategoriaYProveedorIT {
                 .andExpect(jsonPath("$.direccion").value("Calle 2 renovada"));
 
         // BAJA LOGICA
-        mockMvc.perform(delete("/proveedores/" + id))
+        mockMvc.perform(delete("/api/proveedores/" + id))
                 .andExpect(status().isNoContent());
 
         // Sigue existiendo, pero inactivo: la fila no se borro.
-        mockMvc.perform(get("/proveedores/" + id))
+        mockMvc.perform(get("/api/proveedores/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(false));
 
         // No aparece en el listado por defecto...
-        mockMvc.perform(get("/proveedores"))
+        mockMvc.perform(get("/api/proveedores"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.idProveedor == " + id + ")]")
                         .isEmpty());
 
         // ...pero si cuando se piden los inactivos.
-        mockMvc.perform(get("/proveedores").param("incluirInactivos", "true"))
+        mockMvc.perform(get("/api/proveedores").param("incluirInactivos", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.idProveedor == " + id + ")]")
                         .isNotEmpty());
 
         // REACTIVACION
-        mockMvc.perform(patch("/proveedores/" + id + "/activar"))
+        mockMvc.perform(patch("/api/proveedores/" + id + "/activar"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(true));
     }
@@ -182,7 +182,7 @@ class CategoriaYProveedorIT {
     @Test
     @DisplayName("Dar de baja dos veces el mismo proveedor devuelve 409")
     void noSePuedeDarDeBajaDosVeces() throws Exception {
-        String respuesta = mockMvc.perform(post("/proveedores")
+        String respuesta = mockMvc.perform(post("/api/proveedores")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Doble Baja IT", "direccion": "Calle 3",
@@ -190,9 +190,9 @@ class CategoriaYProveedorIT {
                 .andReturn().getResponse().getContentAsString();
         int id = json.readTree(respuesta).get("idProveedor").asInt();
 
-        mockMvc.perform(delete("/proveedores/" + id)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/proveedores/" + id)).andExpect(status().isNoContent());
 
-        mockMvc.perform(delete("/proveedores/" + id))
+        mockMvc.perform(delete("/api/proveedores/" + id))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
                         .value(org.hamcrest.Matchers.containsString("ya esta dado de baja")));
@@ -201,7 +201,7 @@ class CategoriaYProveedorIT {
     @Test
     @DisplayName("Alta de un proveedor con nombre dado de baja sugiere reactivarlo")
     void sugiereReactivarEnLugarDeDuplicar() throws Exception {
-        String respuesta = mockMvc.perform(post("/proveedores")
+        String respuesta = mockMvc.perform(post("/api/proveedores")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Revivible IT", "direccion": "Calle 4",
@@ -209,9 +209,9 @@ class CategoriaYProveedorIT {
                 .andReturn().getResponse().getContentAsString();
         int id = json.readTree(respuesta).get("idProveedor").asInt();
 
-        mockMvc.perform(delete("/proveedores/" + id)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/proveedores/" + id)).andExpect(status().isNoContent());
 
-        mockMvc.perform(post("/proveedores")
+        mockMvc.perform(post("/api/proveedores")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Revivible IT", "direccion": "Otra calle",
@@ -224,7 +224,7 @@ class CategoriaYProveedorIT {
     @Test
     @DisplayName("GET /proveedores/buscar filtra por nombre parcial")
     void buscaPorNombreParcial() throws Exception {
-        mockMvc.perform(post("/proveedores")
+        mockMvc.perform(post("/api/proveedores")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"nombre": "Lacteos del Sur IT", "direccion": "Calle 5",
@@ -235,12 +235,12 @@ class CategoriaYProveedorIT {
         // unico: si la base tiene datos de demostracion cargados puede haber
         // otros proveedores que tambien coincidan, y el test no deberia depender
         // de con que datos se lo corra.
-        mockMvc.perform(get("/proveedores/buscar").param("nombre", "del sur it"))
+        mockMvc.perform(get("/api/proveedores/buscar").param("nombre", "del sur it"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.nombre == 'Lacteos del Sur IT')]").isNotEmpty());
 
         // Y con un fragmento mas amplio, tambien aparece entre los resultados.
-        mockMvc.perform(get("/proveedores/buscar").param("nombre", "lacteos"))
+        mockMvc.perform(get("/api/proveedores/buscar").param("nombre", "lacteos"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.nombre == 'Lacteos del Sur IT')]").isNotEmpty());
     }

@@ -21,7 +21,8 @@ con la reposición del proveedor.
 | `schema_almacen.sql` | Esquema MySQL completo — **la base se crea desde acá, no desde las entidades** |
 | `DOCUMENTACION.md` | Bitácora de desarrollo y justificación de cada decisión |
 | `DEFENSA.md` | Las preguntas de guía de la cátedra, respondidas contra el código |
-| `docs/changuito.postman_collection.json` | Colección de Postman: 58 peticiones |
+| `docs/changuito.postman_collection.json` | Colección de Postman: 62 peticiones |
+| `docs/Local.postman_environment.json` | Environment `Local` con `base_url` |
 | `docs/consigna-TPO.pdf` | Consigna y rúbrica de la cátedra |
 
 ## Requisitos
@@ -84,13 +85,41 @@ La carga es idempotente: arrancar de nuevo no duplica nada.
 
 ## Probar con Postman
 
-`docs/changuito.postman_collection.json` — **File → Import** en Postman.
+Todos los endpoints cuelgan de **`/api`**, como usa el material de la cátedra:
+`http://localhost:8080/api/productos`.
 
-Nueve carpetas, 58 peticiones, pensadas para recorrerse de arriba hacia abajo:
-cada una guarda en variables de colección los ids que la siguiente necesita. La
-última carpeta, **9. Casos de error**, cubre lo que la consigna pide demostrar
-explícitamente — datos inválidos y recursos inexistentes — con un caso por cada
-código: 400, 401, 404, 405 y 409.
+**Importar los dos archivos** (File → Import):
+
+| Archivo | Qué es |
+|---|---|
+| `docs/changuito.postman_collection.json` | La colección, formato Collection v2.1 |
+| `docs/Local.postman_environment.json` | El Environment `Local`, con `base_url = http://localhost:8080` |
+
+Después de importar, seleccioná el environment **Local** arriba a la derecha.
+
+**La carpeta 1 es la que pide la consigna**: los cinco verbos del CRUD sobre
+Productos, encadenados, para correr de arriba hacia abajo sin tocar nada.
+
+| # | Verbo | Endpoint |
+|---|---|---|
+| 1 | GET | `/api/productos` — lista completa |
+| 2 | POST | `/api/productos` — crea, 201 + `Location` |
+| 3 | GET | `/api/productos/{id}` — por id |
+| 4 | PUT | `/api/productos/{id}` — actualiza |
+| 5 | DELETE | `/api/productos/{id}` — 204 |
+
+Las otras ocho carpetas cubren el resto del dominio. La última, **9. Casos de
+error**, tiene un caso por cada código: 400, 401, 404, 405, 409 y 415.
+
+### Sobre el DELETE
+
+`Producto` y `Proveedor` usan **baja lógica**: la fila se conserva y se marca
+como no disponible. Es una decisión de diseño de `DISEÑO.md` §4 — los
+`DetallePedido` de comprobantes ya emitidos referencian al producto, y borrarlo
+los dejaría huérfanos.
+
+El **DELETE físico** está en `/api/categorias/{id}` (carpeta 3 de la colección),
+que borra la fila y después devuelve 404.
 
 ## Configuración
 
@@ -170,6 +199,10 @@ El flujo de una request es siempre el mismo y en un solo sentido:
 ```
 HTTP → Controller → Service → Repository → MySQL
 ```
+
+Todos los controllers publican bajo `/api`: `/api/productos`, `/api/categorias`,
+`/api/carrito`, `/api/pedidos`, `/api/usuarios`, `/api/auth`, `/api/proveedores`
+y `/api/movimientos`.
 
 ## Estado
 

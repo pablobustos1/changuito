@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.*;
  * signifique dos cosas distintas.</p>
  */
 @RestController
-@RequestMapping("/auth")
+@RequestMapping("/api/auth")
 @Tag(name = "Autenticacion", description = "Inicio de sesion")
 public class AuthController {
 

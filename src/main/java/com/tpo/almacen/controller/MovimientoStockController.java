@@ -16,7 +16,7 @@ import java.util.List;
  * mano permitiria escribir una historia que no paso.</p>
  */
 @RestController
-@RequestMapping("/movimientos")
+@RequestMapping("/api/movimientos")
 @Tag(name = "Movimientos de stock", description = "Auditoria de entradas y salidas")
 public class MovimientoStockController {
 

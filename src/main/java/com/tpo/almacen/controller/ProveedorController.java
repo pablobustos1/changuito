@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Endpoints de proveedores. Casos de uso del administrador. */
 @RestController
-@RequestMapping("/proveedores")
+@RequestMapping("/api/proveedores")
 @Tag(name = "Proveedores", description = "Gestion de proveedores del almacen")
 public class ProveedorController {
 
@@ -54,7 +54,7 @@ public class ProveedorController {
     public ResponseEntity<Proveedor> crear(@Valid @RequestBody ProveedorRequest datos) {
         Proveedor creado = proveedorService.crear(datos);
         return ResponseEntity
-                .created(URI.create("/proveedores/" + creado.getIdProveedor()))
+                .created(URI.create("/api/proveedores/" + creado.getIdProveedor()))
                 .body(creado);
     }
 

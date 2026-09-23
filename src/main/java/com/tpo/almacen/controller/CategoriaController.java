@@ -20,7 +20,7 @@ import java.util.List;
  * campos que ocultar. Agregar un DTO aca seria una capa sin proposito.</p>
  */
 @RestController
-@RequestMapping("/categorias")
+@RequestMapping("/api/categorias")
 @Tag(name = "Categorias", description = "Categorias del catalogo")
 public class CategoriaController {
 
@@ -48,7 +48,7 @@ public class CategoriaController {
         Categoria creada = categoriaService.crear(datos);
         // 201 con Location: el cliente recibe la URL del recurso nuevo.
         return ResponseEntity
-                .created(URI.create("/categorias/" + creada.getIdCategoria()))
+                .created(URI.create("/api/categorias/" + creada.getIdCategoria()))
                 .body(creada);
     }
 

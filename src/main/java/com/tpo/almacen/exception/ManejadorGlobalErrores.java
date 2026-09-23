@@ -150,7 +150,7 @@ public class ManejadorGlobalErrores {
     /**
      * 405 — la ruta existe pero no acepta ese verbo.
      *
-     * <p>Es la respuesta correcta a intentar {@code DELETE /pedidos/3}: un
+     * <p>Es la respuesta correcta a intentar {@code DELETE /api/pedidos/3}: un
      * pedido confirmado es un comprobante y no se borra
      * (CONTEXTO_NEGOCIO.md §6). El 405 dice justamente eso, que la operacion no
      * esta permitida sobre ese recurso, y la cabecera {@code Allow} informa

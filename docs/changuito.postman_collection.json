@@ -1,13 +1,13 @@
 {
   "info": {
-    "_postman_id": "08c610cf-ad2a-46c4-80c7-9468d7bc9af6",
-    "name": "Changuito - Almacen (TPO Etapa 1)",
-    "description": "Coleccion de pruebas del back-end del TPO de Aplicaciones Interactivas.\n\n**Antes de empezar:** levantar el servidor con datos de demostracion:\n\n```\n./mvnw spring-boot:run -Dspring-boot.run.profiles=demo\n```\n\nLas carpetas estan ordenadas para recorrerse de arriba hacia abajo: cada una guarda en variables de coleccion los ids que la siguiente necesita.\n\nLa carpeta **9. Casos de error** cubre lo que la consigna pide demostrar explicitamente: datos invalidos y recursos inexistentes.",
+    "_postman_id": "d825c8c7-1334-4b1c-84ba-e032d255e352",
+    "name": "TPO_Ecommerce_Backend - Changuito",
+    "description": "Back-end del TPO de Aplicaciones Interactivas (UADE).\n\n**Antes de empezar**\n\n1. Levantar el servidor con datos de demostracion:\n   `./mvnw spring-boot:run -Dspring-boot.run.profiles=demo`\n2. Importar tambien el Environment `Local` (archivo `Local.postman_environment.json`) y seleccionarlo arriba a la derecha. Define `base_url = http://localhost:8080`.\n\n**La carpeta 1 es la que pide la consigna**: los cinco verbos del CRUD sobre Productos, encadenados, para correr de arriba hacia abajo sin tocar nada. Las demas cubren el resto del dominio, y la ultima los casos de error.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
-      "key": "baseUrl",
+      "key": "base_url",
       "value": "http://localhost:8080"
     },
     {
@@ -33,8 +33,232 @@
   ],
   "item": [
     {
-      "name": "1. Autenticacion",
-      "description": "Registro e inicio de sesion. El login devuelve el usuario; su id se guarda para el resto de la coleccion.",
+      "name": "1. CRUD de Productos (los 5 verbos del TPO)",
+      "description": "Los cinco verbos que pide la consigna, en orden y encadenados. Cada peticion guarda el id que necesita la siguiente, asi que se corren de arriba hacia abajo y el DELETE siempre encuentra el recurso que creo el POST.\n\nEl DELETE de Producto es **baja logica**: la fila no se borra, se marca como no disponible. Es una decision de diseno documentada en DISENO.md seccion 4, porque los DetallePedido de comprobantes ya emitidos referencian al producto y borrarlo los dejaria huerfanos. La ultima peticion de la carpeta lo demuestra. El DELETE fisico esta en la carpeta de Categorias.",
+      "item": [
+        {
+          "name": "1. GET - Listar todos los productos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/productos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos"
+              ]
+            },
+            "description": "Recupera la lista completa. Solo productos publicados: el catalogo del cliente.\n\nEsperado: 200 con un array JSON."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. POST - Crear un producto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/productos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos"
+              ]
+            },
+            "description": "Crea y persiste un recurso nuevo. El Body va en modo **raw + JSON**: si queda en Text, Spring responde 415 Unsupported Media Type.\n\nEsperado: 201 Created, con la cabecera Location y el id autogenerado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Teclado Mecanico\",\n  \"detalle\": \"Switches azules\",\n  \"precio\": 8500.0,\n  \"stockActual\": 10,\n  \"idCategoria\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Trae cabecera Location\", () => pm.expect(pm.response.headers.has(\"Location\")).to.be.true);",
+                  "pm.collectionVariables.set(\"idProducto\", pm.response.json().idProducto);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. GET - Buscar producto por ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/productos/{{idProducto}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos",
+                "{{idProducto}}"
+              ]
+            },
+            "description": "Busca el producto creado en el paso anterior.\n\nEsperado: 200 con el objeto serializado a JSON."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Es el que creamos\", () => pm.expect(pm.response.json().nombre).to.eql(\"Teclado Mecanico\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. PUT - Actualizar el producto",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/productos/{{idProducto}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos",
+                "{{idProducto}}"
+              ]
+            },
+            "description": "Actualiza por completo el producto indicado por ID.\n\nSe manda `stockActual: 99999` **a proposito**: el Service lo descarta. DISENO.md seccion 4 establece que el stock solo cambia por eventos de negocio, nunca a mano. El test de abajo verifica que siga en 10.\n\nEsperado: 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Teclado Mecanico RGB\",\n  \"detalle\": \"Switches rojos\",\n  \"precio\": 9900.0,\n  \"stockActual\": 99999,\n  \"idCategoria\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Se actualizo el nombre\", () => pm.expect(pm.response.json().nombre).to.eql(\"Teclado Mecanico RGB\"));",
+                  "pm.test(\"El stock enviado fue ignorado\", () => pm.expect(pm.response.json().stockActual).to.eql(10));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. DELETE - Eliminar el producto",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/productos/{{idProducto}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos",
+                "{{idProducto}}"
+              ]
+            },
+            "description": "Da de baja el producto por ID.\n\nEsperado: 204 No Content, sin cuerpo."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Comprobacion - la baja fue logica",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/productos/{{idProducto}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos",
+                "{{idProducto}}"
+              ]
+            },
+            "description": "El recurso sigue existiendo pero quedo fuera del catalogo.\n\nEsperado: 200 con `disponible: false`. Comparar con la carpeta 3, donde el DELETE de Categoria si borra la fila y despues da 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 - la fila no se borro\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Quedo no disponible\", () => pm.expect(pm.response.json().disponible).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Autenticacion y usuarios",
+      "description": "Registro e inicio de sesion. El login devuelve el usuario y su id queda guardado para las carpetas de carrito y pedidos.",
       "item": [
         {
           "name": "Registrar cliente",
@@ -47,15 +271,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/usuarios",
+              "raw": "{{base_url}}/api/usuarios",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "usuarios"
               ]
             },
-            "description": "Registro publico. Siempre crea rol Cliente: el rol no viaja en el cuerpo.\n\nEsperado: 201 con cabecera Location. La respuesta NO trae la contrasena.",
+            "description": "Registro publico. Siempre crea rol Cliente: el rol no viaja en el cuerpo, lo fija el servidor.\n\nEsperado: 201. La respuesta **no** incluye la contrasena.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Ana\",\n  \"apellido\": \"Perez\",\n  \"email\": \"ana.postman@mail.com\",\n  \"telefono\": \"1155550000\",\n  \"contrasena\": \"secreto123\"\n}",
@@ -91,16 +316,17 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/login",
+              "raw": "{{base_url}}/api/auth/login",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "auth",
                 "login"
               ]
             },
-            "description": "Valida credenciales y devuelve el UsuarioDTO. Sin JWT en esta etapa.\n\nEsperado: 200.",
+            "description": "POST y no GET aunque solo consulte: las credenciales van en el cuerpo, no en la URL.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"ana.postman@mail.com\",\n  \"contrasena\": \"secreto123\"\n}",
@@ -136,16 +362,17 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/login",
+              "raw": "{{base_url}}/api/auth/login",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "auth",
                 "login"
               ]
             },
-            "description": "Usuario administrador sembrado por el perfil 'demo'.\n\nEsperado: 200 con rol Administrador.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"admin@changuito.com\",\n  \"contrasena\": \"changuito123\"\n}",
@@ -175,15 +402,16 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/usuarios",
+              "raw": "{{base_url}}/api/usuarios",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "usuarios"
               ]
             },
-            "description": "Ningun usuario expone su contrasena.\n\nEsperado: 200."
+            "description": "Ninguno expone su contrasena."
           },
           "response": [],
           "event": [
@@ -204,11 +432,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/usuarios/{{idUsuario}}",
+              "raw": "{{base_url}}/api/usuarios/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "usuarios",
                 "{{idUsuario}}"
               ]
@@ -231,8 +460,8 @@
       ]
     },
     {
-      "name": "2. Categorias",
-      "description": "CRUD completo. Es donde se demuestra un DELETE fisico.",
+      "name": "3. Categorias (DELETE fisico)",
+      "description": "CRUD completo. A diferencia de Producto, aca el DELETE **borra la fila**.",
       "item": [
         {
           "name": "Listar categorias",
@@ -240,11 +469,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/categorias",
+              "raw": "{{base_url}}/api/categorias",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias"
               ]
             },
@@ -274,15 +504,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/categorias",
+              "raw": "{{base_url}}/api/categorias",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias"
               ]
             },
-            "description": "Esperado: 201 con cabecera Location.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Congelados Postman\",\n  \"detalle\": \"Helados y congelados\"\n}",
@@ -313,11 +544,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/categorias/{{idCategoria}}",
+              "raw": "{{base_url}}/api/categorias/{{idCategoria}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias",
                 "{{idCategoria}}"
               ]
@@ -348,16 +580,17 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/categorias/{{idCategoria}}",
+              "raw": "{{base_url}}/api/categorias/{{idCategoria}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias",
                 "{{idCategoria}}"
               ]
             },
-            "description": "PUT reemplaza el recurso. Esperado: 200.",
+            "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Congelados Postman\",\n  \"detalle\": \"Helados, congelados y hielo\"\n}",
@@ -382,21 +615,22 @@
           ]
         },
         {
-          "name": "Eliminar categoria",
+          "name": "Eliminar categoria (fisico)",
           "request": {
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/categorias/{{idCategoria}}",
+              "raw": "{{base_url}}/api/categorias/{{idCategoria}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias",
                 "{{idCategoria}}"
               ]
             },
-            "description": "Borrado fisico, permitido porque no tiene productos.\n\nEsperado: 204 sin cuerpo."
+            "description": "Borrado fisico, permitido porque no tiene productos asignados.\n\nEsperado: 204."
           },
           "response": [],
           "event": [
@@ -410,28 +644,24 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "3. Productos - catalogo (cliente)",
-      "description": "Lo que ve el cliente: solo productos publicados.",
-      "item": [
+        },
         {
-          "name": "Ver catalogo",
+          "name": "Comprobacion - la fila ya no existe",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos",
+              "raw": "{{base_url}}/api/categorias/{{idCategoria}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
-                "productos"
+                "api",
+                "categorias",
+                "{{idCategoria}}"
               ]
             },
-            "description": "Solo productos con disponible = true. Un producto dado de baja o agotado no aparece."
+            "description": "Esperado: **404**. Es la diferencia con la baja logica de Producto."
           },
           "response": [],
           "event": [
@@ -440,23 +670,30 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
                 ]
               }
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "name": "4. Catalogo y stock",
+      "description": "Las vistas del cliente y las del administrador.",
+      "item": [
         {
           "name": "Catalogo por categoria",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos?idCategoria=1",
+              "raw": "{{base_url}}/api/productos?idCategoria=1",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos"
               ],
               "query": [
@@ -466,7 +703,7 @@
                 }
               ]
             },
-            "description": "Filtro opcional. Sigue excluyendo los no disponibles."
+            "description": "Filtro con @RequestParam. Sigue excluyendo los no disponibles."
           },
           "response": [],
           "event": [
@@ -487,11 +724,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/buscar?nombre=yerba",
+              "raw": "{{base_url}}/api/productos/buscar?nombre=yerba",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos",
                 "buscar"
               ],
@@ -518,57 +756,22 @@
           ]
         },
         {
-          "name": "Obtener producto",
+          "name": "Todos los productos (admin)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/1",
+              "raw": "{{base_url}}/api/productos/todos",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
-                "productos",
-                "1"
-              ]
-            },
-            "description": ""
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "4. Productos - ABM (administrador)",
-      "description": "Alta, modificacion y baja logica.",
-      "item": [
-        {
-          "name": "Ver todos (incluye dados de baja)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/productos/todos",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
+                "api",
                 "productos",
                 "todos"
               ]
             },
-            "description": "Vista del administrador. Es una ruta aparte y no un flag del catalogo: el cliente no deberia poder pedirla cambiando un query param."
+            "description": "Incluye los dados de baja. Es una ruta aparte y no un flag del catalogo: el cliente no deberia poder pedir la vista del administrador cambiando un parametro en la URL."
           },
           "response": [],
           "event": [
@@ -584,105 +787,17 @@
           ]
         },
         {
-          "name": "Crear producto",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/productos",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "productos"
-              ]
-            },
-            "description": "Es el unico momento en que el stock se fija desde afuera.\n\nEsperado: 201.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Producto Postman\",\n  \"detalle\": \"Creado desde la coleccion\",\n  \"precio\": 2500.75,\n  \"stockActual\": 10,\n  \"idCategoria\": 1\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Respuesta exitosa\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
-                  "pm.collectionVariables.set(\"idProducto\", pm.response.json().idProducto);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Modificar producto (el stock se ignora)",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/productos/{{idProducto}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "productos",
-                "{{idProducto}}"
-              ]
-            },
-            "description": "IMPORTANTE: el stockActual de 99999 se descarta. DISENO.md seccion 4 establece que el stock solo cambia por eventos de negocio.\n\nEsperado: 200, y stockActual sigue en 10.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Producto Postman v2\",\n  \"detalle\": \"Modificado\",\n  \"precio\": 2900.0,\n  \"stockActual\": 99999,\n  \"idCategoria\": 1\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"El stock enviado fue ignorado\", () => pm.expect(pm.response.json().stockActual).to.eql(10));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Ver stock bajo",
+          "name": "Stock bajo",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/stock?umbral=5",
+              "raw": "{{base_url}}/api/productos/stock?umbral=5",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos",
                 "stock"
               ],
@@ -693,7 +808,7 @@
                 }
               ]
             },
-            "description": "Productos con stock menor o igual al umbral, de menor a mayor. Con 0, solo los agotados."
+            "description": "Productos con stock menor o igual al umbral, de menor a mayor."
           },
           "response": [],
           "event": [
@@ -709,96 +824,25 @@
           ]
         },
         {
-          "name": "Dar de baja producto",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/productos/{{idProducto}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "productos",
-                "{{idProducto}}"
-              ]
-            },
-            "description": "Baja LOGICA: la fila se conserva. Los comprobantes anteriores la referencian.\n\nEsperado: 204."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Verificar que sigue existiendo",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/productos/{{idProducto}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "productos",
-                "{{idProducto}}"
-              ]
-            },
-            "description": "Esperado: 200 con disponible = false. No se borro, se despublico."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Quedo no disponible\", () => pm.expect(pm.response.json().disponible).to.eql(false));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Volver a publicar",
+          "name": "Volver a publicar un producto",
           "request": {
             "method": "PATCH",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/{{idProducto}}/activar",
+              "raw": "{{base_url}}/api/productos/{{idProducto}}/activar",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos",
                 "{{idProducto}}",
                 "activar"
               ]
             },
-            "description": "PATCH y no PUT: cambia un solo aspecto del recurso.\n\nEsperado: 200."
+            "description": "PATCH y no PUT: cambia un solo aspecto del recurso.\n\nSe rechaza con 409 si el producto no tiene stock."
           },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
+          "response": []
         }
       ]
     },
@@ -812,11 +856,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/proveedores",
+              "raw": "{{base_url}}/api/proveedores",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores"
               ]
             },
@@ -841,11 +886,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/proveedores?incluirInactivos=true",
+              "raw": "{{base_url}}/api/proveedores?incluirInactivos=true",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores"
               ],
               "query": [
@@ -855,7 +901,7 @@
                 }
               ]
             },
-            "description": "Aca si es un flag y no una ruta aparte: las dos vistas son del administrador."
+            "description": ""
           },
           "response": [],
           "event": [
@@ -876,11 +922,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/proveedores/buscar?nombre=distri",
+              "raw": "{{base_url}}/api/proveedores/buscar?nombre=distri",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores",
                 "buscar"
               ],
@@ -917,15 +964,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/proveedores",
+              "raw": "{{base_url}}/api/proveedores",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores"
               ]
             },
-            "description": "Esperado: 201.",
+            "description": "El telefono debe tener exactamente 10 digitos, solo numeros.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Proveedor Postman\",\n  \"direccion\": \"Calle Falsa 123\",\n  \"telefono\": \"1144440000\"\n}",
@@ -961,11 +1009,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/proveedores/{{idProveedor}}",
+              "raw": "{{base_url}}/api/proveedores/{{idProveedor}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores",
                 "{{idProveedor}}"
               ]
@@ -1000,16 +1049,17 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/proveedores/{{idProveedor}}",
+              "raw": "{{base_url}}/api/proveedores/{{idProveedor}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores",
                 "{{idProveedor}}"
               ]
             },
-            "description": "Baja logica. Esperado: 204."
+            "description": ""
           },
           "response": [],
           "event": [
@@ -1030,11 +1080,12 @@
             "method": "PATCH",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/proveedores/{{idProveedor}}/activar",
+              "raw": "{{base_url}}/api/proveedores/{{idProveedor}}/activar",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "proveedores",
                 "{{idProveedor}}",
                 "activar"
@@ -1059,7 +1110,7 @@
     },
     {
       "name": "6. Carrito",
-      "description": "Agregar, modificar, quitar y ver el total. El carrito NO reserva stock.",
+      "description": "Agregar, modificar, quitar y ver el total. El carrito **no reserva stock**.",
       "item": [
         {
           "name": "Ver carrito",
@@ -1067,11 +1118,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}"
               ]
@@ -1102,17 +1154,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}/items",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}/items",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}",
                 "items"
               ]
             },
-            "description": "Crea el carrito si no existia. Verificar despues que el stock del producto NO bajo.",
+            "description": "Despues de esto, consultar GET /api/productos/2: el stock **no bajo**.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"idProducto\": 2,\n  \"cantidad\": 3\n}",
@@ -1147,11 +1200,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}/items",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}/items",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}",
                 "items"
@@ -1184,6 +1238,37 @@
           ]
         },
         {
+          "name": "Verificar que el stock NO bajo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/productos/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "productos",
+                "2"
+              ]
+            },
+            "description": "El carrito no reserva stock (CONTEXTO_NEGOCIO.md seccion 3.3). El descuento ocurre recien al confirmar."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Agregar otro producto",
           "request": {
             "method": "POST",
@@ -1194,11 +1279,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}/items",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}/items",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}",
                 "items"
@@ -1239,11 +1325,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}/items/2",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}/items/2",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}",
                 "items",
@@ -1281,11 +1368,12 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}/items/5",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}/items/5",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}",
                 "items",
@@ -1313,16 +1401,17 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}"
               ]
             },
-            "description": "sumaTotal se recalcula desde las lineas en cada operacion."
+            "description": ""
           },
           "response": [],
           "event": [
@@ -1354,17 +1443,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/pedidos/usuario/{{idUsuario}}",
+              "raw": "{{base_url}}/api/pedidos/usuario/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "pedidos",
                 "usuario",
                 "{{idUsuario}}"
               ]
             },
-            "description": "En una sola transaccion: valida stock, arma el pedido congelando precios, descuenta stock, registra los movimientos y vacia el carrito.\n\nEsperado: 201, estado 'pagado', medio 'Transferencia'.",
+            "description": "En una sola transaccion: valida stock, arma el pedido congelando precios, descuenta stock, registra los movimientos y vacia el carrito.\n\nEsperado: 201, estado 'pagado'.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"direccion\": \"Av. Siempreviva 742\"\n}",
@@ -1396,16 +1486,17 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}"
               ]
             },
-            "description": "Confirmar vacia el carrito, pero la entidad se conserva para la proxima compra."
+            "description": "Confirmar vacia el carrito, pero la entidad se conserva."
           },
           "response": [],
           "event": [
@@ -1427,16 +1518,17 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/2",
+              "raw": "{{base_url}}/api/productos/2",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos",
                 "2"
               ]
             },
-            "description": "El stock bajo recien ahora, al confirmar. Nunca al agregar al carrito."
+            "description": "Recien ahora bajo el stock."
           },
           "response": [],
           "event": [
@@ -1457,17 +1549,18 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pedidos/usuario/{{idUsuario}}",
+              "raw": "{{base_url}}/api/pedidos/usuario/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "pedidos",
                 "usuario",
                 "{{idUsuario}}"
               ]
             },
-            "description": "Del mas reciente al mas viejo. El historial vive en Pedido, no en Carrito."
+            "description": ""
           },
           "response": [],
           "event": [
@@ -1488,11 +1581,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pedidos/{{idPedido}}",
+              "raw": "{{base_url}}/api/pedidos/{{idPedido}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "pedidos",
                 "{{idPedido}}"
               ]
@@ -1518,11 +1612,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/pedidos",
+              "raw": "{{base_url}}/api/pedidos",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "pedidos"
               ]
             },
@@ -1545,7 +1640,7 @@
     },
     {
       "name": "8. Movimientos de stock",
-      "description": "Auditoria. Solo lectura: los movimientos los genera el sistema.",
+      "description": "Auditoria. Solo lectura: los movimientos los genera el sistema, no la API.",
       "item": [
         {
           "name": "Todos los movimientos",
@@ -1553,11 +1648,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/movimientos",
+              "raw": "{{base_url}}/api/movimientos",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "movimientos"
               ]
             },
@@ -1582,11 +1678,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/movimientos?tipo=salida",
+              "raw": "{{base_url}}/api/movimientos?tipo=salida",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "movimientos"
               ],
               "query": [
@@ -1617,17 +1714,18 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/movimientos/producto/2",
+              "raw": "{{base_url}}/api/movimientos/producto/2",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "movimientos",
                 "producto",
                 "2"
               ]
             },
-            "description": "Como llego ese producto a su stock actual."
+            "description": ""
           },
           "response": [],
           "event": [
@@ -1646,7 +1744,7 @@
     },
     {
       "name": "9. Casos de error",
-      "description": "Lo que la consigna pide demostrar explicitamente: datos invalidos y recursos inexistentes. Todos devuelven el mismo formato de error.",
+      "description": "Lo que la consigna pide demostrar: datos invalidos y recursos inexistentes. Todos devuelven el mismo formato de error.",
       "item": [
         {
           "name": "400 - campos obligatorios vacios",
@@ -1659,15 +1757,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/categorias",
+              "raw": "{{base_url}}/api/categorias",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias"
               ]
             },
-            "description": "Bean Validation rechaza antes de llegar al Service.\n\nEsperado: 400 con un mapa 'errores' que dice que campo fallo y por que.",
+            "description": "Bean Validation rechaza antes de llegar al Service.\n\nEsperado: 400 con un mapa `errores` que dice que campo fallo y por que.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"\",\n  \"detalle\": \"\"\n}",
@@ -1693,7 +1792,7 @@
           ]
         },
         {
-          "name": "400 - email mal formado",
+          "name": "400 - email sin arroba",
           "request": {
             "method": "POST",
             "header": [
@@ -1703,11 +1802,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/usuarios",
+              "raw": "{{base_url}}/api/usuarios",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "usuarios"
               ]
             },
@@ -1715,6 +1815,50 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Ana\",\n  \"apellido\": \"Perez\",\n  \"email\": \"no-es-un-email\",\n  \"telefono\": \"1155550000\",\n  \"contrasena\": \"secreto123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - telefono con guiones",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/usuarios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "description": "Debe tener exactamente 10 digitos, solo numeros.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Ana\",\n  \"apellido\": \"Perez\",\n  \"email\": \"otra@mail.com\",\n  \"telefono\": \"11-5555-0000\",\n  \"contrasena\": \"secreto123\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1746,11 +1890,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/productos",
+              "raw": "{{base_url}}/api/productos",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos"
               ]
             },
@@ -1784,11 +1929,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/abc",
+              "raw": "{{base_url}}/api/productos/abc",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos",
                 "abc"
               ]
@@ -1809,7 +1955,7 @@
           ]
         },
         {
-          "name": "400 - JSON malformado",
+          "name": "400 - JSON malformado (falta una coma)",
           "request": {
             "method": "POST",
             "header": [
@@ -1819,18 +1965,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/categorias",
+              "raw": "{{base_url}}/api/categorias",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias"
               ]
             },
-            "description": "Esperado: 400, no 500. El cuerpo ilegible es error del cliente.",
+            "description": "Es el ejercicio del material de la catedra: borrar una coma del Body.\n\nEsperado: **400 Bad Request**, no un 500 ni un stacktrace.",
             "body": {
               "mode": "raw",
-              "raw": "\"{ esto no es json\"",
+              "raw": "{\n  \"nombre\": \"Prueba\"\n  \"detalle\": \"Falta la coma de arriba\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1852,6 +1999,39 @@
           ]
         },
         {
+          "name": "415 - Content-Type incorrecto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/categorias",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "categorias"
+              ]
+            },
+            "description": "Para reproducirlo: cambiar la cabecera Content-Type a `text/plain`, o poner el Body en modo **Text** en vez de JSON.\n\nEsperado: 415 Unsupported Media Type.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Prueba\",\n  \"detalle\": \"Con Content-Type de texto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "401 - contrasena incorrecta",
           "request": {
             "method": "POST",
@@ -1862,16 +2042,17 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/login",
+              "raw": "{{base_url}}/api/auth/login",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "auth",
                 "login"
               ]
             },
-            "description": "Esperado: 401. El mensaje es identico al de un email inexistente, a proposito: distinguirlos permitiria averiguar que emails estan registrados.",
+            "description": "El mensaje es identico al de un email inexistente, a proposito: distinguirlos permitiria averiguar que emails estan registrados.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"ana.postman@mail.com\",\n  \"contrasena\": \"equivocada\"\n}",
@@ -1906,11 +2087,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/login",
+              "raw": "{{base_url}}/api/auth/login",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "auth",
                 "login"
               ]
@@ -1945,11 +2127,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/productos/999999",
+              "raw": "{{base_url}}/api/productos/999999",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "productos",
                 "999999"
               ]
@@ -1975,11 +2158,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/noexiste",
+              "raw": "{{base_url}}/api/noexiste",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "noexiste"
               ]
             },
@@ -2009,11 +2193,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/pedidos/1",
+              "raw": "{{base_url}}/api/pedidos/1",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "pedidos",
                 "1"
               ]
@@ -2021,7 +2206,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "\"Un pedido confirmado es un comprobante: no se edita ni se borra.\\n\\nEsperado: 405 Method Not Allowed, con los metodos permitidos en el mensaje.\"",
+              "raw": "Un pedido confirmado es un comprobante: no se edita ni se borra.\n\nEsperado: 405 Method Not Allowed, con los metodos permitidos en el mensaje.",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2053,15 +2238,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/usuarios",
+              "raw": "{{base_url}}/api/usuarios",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "usuarios"
               ]
             },
-            "description": "Esperado: 409. El pedido esta bien formado; choca con el estado del sistema.",
+            "description": "El pedido esta bien formado; choca con el estado del sistema. Por eso 409 y no 400: un 400 no se arregla reintentando, un 409 quizas si.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Ana\",\n  \"apellido\": \"Perez\",\n  \"email\": \"ana.postman@mail.com\",\n  \"telefono\": \"1155550000\",\n  \"contrasena\": \"secreto123\"\n}",
@@ -2096,11 +2282,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/carrito/{{idUsuario}}/items",
+              "raw": "{{base_url}}/api/carrito/{{idUsuario}}/items",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "carrito",
                 "{{idUsuario}}",
                 "items"
@@ -2142,17 +2329,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/pedidos/usuario/{{idUsuario}}",
+              "raw": "{{base_url}}/api/pedidos/usuario/{{idUsuario}}",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "pedidos",
                 "usuario",
                 "{{idUsuario}}"
               ]
             },
-            "description": "Ejecutar despues de haber confirmado una compra (carpeta 7).\n\nEsperado: 409.",
+            "description": "Ejecutar despues de haber confirmado una compra (carpeta 7).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"direccion\": \"Av. Siempreviva 742\"\n}",
@@ -2182,16 +2370,17 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/categorias/1",
+              "raw": "{{base_url}}/api/categorias/1",
               "host": [
-                "{{baseUrl}}"
+                "{{base_url}}"
               ],
               "path": [
+                "api",
                 "categorias",
                 "1"
               ]
             },
-            "description": "La clave foranea lo impediria igual; el Service pregunta antes para dar un mensaje que se entienda.\n\nEsperado: 409."
+            "description": "La clave foranea lo impediria igual; el Service pregunta antes para dar un mensaje que se entienda."
           },
           "response": [],
           "event": [

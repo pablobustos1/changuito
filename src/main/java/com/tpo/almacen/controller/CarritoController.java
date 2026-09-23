@@ -20,13 +20,13 @@ import org.springframework.web.bind.annotation.*;
  * desaparecera de la URL.</p>
  *
  * <p>El carrito se modela como un sub-recurso del usuario y sus lineas como
- * items dentro de el: {@code /carrito/{idUsuario}/items/{idProducto}} se lee
+ * items dentro de el: {@code /api/carrito/{idUsuario}/items/{idProducto}} se lee
  * solo. La linea se identifica por el producto y no por su
  * {@code idDetalleCarrito}, porque desde afuera lo que importa es "el arroz que
  * tengo en el carrito", no el numero interno de esa fila.</p>
  */
 @RestController
-@RequestMapping("/carrito")
+@RequestMapping("/api/carrito")
 @Tag(name = "Carrito", description = "Carrito de compras del cliente")
 public class CarritoController {
 

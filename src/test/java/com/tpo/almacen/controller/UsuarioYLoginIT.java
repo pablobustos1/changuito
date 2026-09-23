@@ -31,7 +31,7 @@ class UsuarioYLoginIT {
              "telefono": "1155550000", "contrasena": "secreto123"}""";
 
     private void registrarAna() throws Exception {
-        mockMvc.perform(post("/usuarios")
+        mockMvc.perform(post("/api/usuarios")
                 .contentType(MediaType.APPLICATION_JSON).content(REGISTRO))
                 .andExpect(status().isCreated());
     }
@@ -39,7 +39,7 @@ class UsuarioYLoginIT {
     @Test
     @DisplayName("POST /usuarios registra con rol Cliente y devuelve 201")
     void registraClientePorDefecto() throws Exception {
-        mockMvc.perform(post("/usuarios")
+        mockMvc.perform(post("/api/usuarios")
                         .contentType(MediaType.APPLICATION_JSON).content(REGISTRO))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -52,7 +52,7 @@ class UsuarioYLoginIT {
     @Test
     @DisplayName("La respuesta del registro no contiene la contrasena por ningun lado")
     void laRespuestaNoTraeLaContrasena() throws Exception {
-        String respuesta = mockMvc.perform(post("/usuarios")
+        String respuesta = mockMvc.perform(post("/api/usuarios")
                         .contentType(MediaType.APPLICATION_JSON).content(REGISTRO))
                 .andReturn().getResponse().getContentAsString();
 
@@ -82,7 +82,7 @@ class UsuarioYLoginIT {
     void rechazaEmailDuplicado() throws Exception {
         registrarAna();
 
-        mockMvc.perform(post("/usuarios")
+        mockMvc.perform(post("/api/usuarios")
                         .contentType(MediaType.APPLICATION_JSON).content(REGISTRO))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
@@ -92,7 +92,7 @@ class UsuarioYLoginIT {
     @Test
     @DisplayName("POST /usuarios con email invalido devuelve 400")
     void rechazaEmailMalFormado() throws Exception {
-        mockMvc.perform(post("/usuarios")
+        mockMvc.perform(post("/api/usuarios")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Ana", "apellido": "Perez", "email": "no-es-email",
@@ -107,7 +107,7 @@ class UsuarioYLoginIT {
     void loginCorrecto() throws Exception {
         registrarAna();
 
-        mockMvc.perform(post("/auth/login")
+        mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "ana.it@mail.com", "contrasena": "secreto123"}"""))
@@ -122,14 +122,14 @@ class UsuarioYLoginIT {
     void losDosFallosDanElMismoError() throws Exception {
         registrarAna();
 
-        String conPasswordMala = mockMvc.perform(post("/auth/login")
+        String conPasswordMala = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "ana.it@mail.com", "contrasena": "equivocada"}"""))
                 .andExpect(status().isUnauthorized())
                 .andReturn().getResponse().getContentAsString();
 
-        String conEmailInexistente = mockMvc.perform(post("/auth/login")
+        String conEmailInexistente = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "nadie.it@mail.com", "contrasena": "secreto123"}"""))
@@ -147,7 +147,7 @@ class UsuarioYLoginIT {
     void elListadoNoExponeContrasenas() throws Exception {
         registrarAna();
 
-        String respuesta = mockMvc.perform(get("/usuarios"))
+        String respuesta = mockMvc.perform(get("/api/usuarios"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -158,7 +158,7 @@ class UsuarioYLoginIT {
     @Test
     @DisplayName("GET /usuarios/{id} inexistente devuelve 404")
     void usuarioInexistente() throws Exception {
-        mockMvc.perform(get("/usuarios/999999"))
+        mockMvc.perform(get("/api/usuarios/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("No existe Usuario con id 999999"));
     }

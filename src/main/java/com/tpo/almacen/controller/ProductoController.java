@@ -17,7 +17,7 @@ import java.util.List;
  * administrador.
  */
 @RestController
-@RequestMapping("/productos")
+@RequestMapping("/api/productos")
 @Tag(name = "Productos", description = "Catalogo, alta/baja/modificacion y stock")
 public class ProductoController {
 
@@ -79,7 +79,7 @@ public class ProductoController {
     public ResponseEntity<ProductoDTO> crear(@Valid @RequestBody ProductoRequest datos) {
         ProductoDTO creado = productoService.crear(datos);
         return ResponseEntity
-                .created(URI.create("/productos/" + creado.idProducto()))
+                .created(URI.create("/api/productos/" + creado.idProducto()))
                 .body(creado);
     }
 
