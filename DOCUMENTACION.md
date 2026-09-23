@@ -1306,3 +1306,129 @@ agregarlo apareció `[ERROR] El producto 'Dulce de leche 400g' no esta disponibl
 la misma `ReglaNegocioException` que la API devuelve como 409, traducida a un
 mensaje de pantalla. Es el ciclo completo funcionando en la segunda capa de
 presentación, sin una línea de lógica duplicada.
+
+---
+
+## Ajustes sobre el menú de consola
+
+Correcciones surgidas de probar la consola contra la base real.
+
+### El bug de fondo: la consola se salteaba las validaciones
+
+`MenuConsola.registrarse()` construía el `UsuarioRegistroRequest` y llamaba al
+Service **directo**. Bean Validation solo se dispara con el `@Valid` de los
+Controllers, así que las anotaciones nunca corrían: **la API rechazaba un email
+sin arroba y la consola lo aceptaba.** Las mismas reglas aplicadas en un camino y
+no en el otro.
+
+La solución no fue duplicar las validaciones en la consola, sino inyectarle el
+`Validator` de Jakarta y validar **contra las mismas anotaciones**:
+
+```java
+public String validar(Class<?> clase, String propiedad, Object valor) {
+    var violaciones = validator.validateValue(clase, propiedad, valor);
+    return violaciones.isEmpty() ? null : violaciones.iterator().next().getMessage();
+}
+```
+
+Los DTO de `dto/request/` siguen siendo la única fuente de verdad, y las dos
+capas de presentación las consultan. Agregar una regla ahí la hace valer en las
+dos sin tocar ninguna.
+
+### Reintento por campo
+
+Antes, una contraseña corta cortaba con un `return` y devolvía al menú
+principal: había que recomenzar el registro entero. Ahora cada dato se pide hasta
+que cumple, y se reintenta **solo el campo que falló**. Escribiendo `0` se
+abandona.
+
+### Teléfono: exactamente 10 dígitos
+
+`@Pattern(regexp = "\\d{10}")` en `UsuarioRegistroRequest` y `ProveedorRequest`.
+Sin guiones, espacios ni prefijo. Al estar en el DTO, vale para la API y la
+consola.
+
+### Los errores ya no expulsan de la pantalla
+
+El `try/catch` estaba solo en el bucle del menú principal. Una excepción lanzada
+dentro del catálogo —agregar un producto dado de baja— subía hasta ahí y sacaba
+al cliente de donde estaba navegando.
+
+Ahora hay un método `ejecutar(Runnable)` que traduce las excepciones del dominio
+a un mensaje, y lo usan las tres pantallas. Es el equivalente en consola de
+`ManejadorGlobalErrores`: se muestra el error y se sigue donde se estaba.
+
+### Navegación contextual
+
+| Pantalla | Acciones disponibles sin volver al menú |
+|---|---|
+| Catálogo (completo o por categoría) | Agregar al carrito · Ir al carrito · Volver |
+| Carrito | Cambiar cantidad · Quitar · Vaciar · Confirmar · Seguir comprando · Volver |
+
+El catálogo se recarga en cada vuelta: si un producto se agota mientras se
+navega, deja de aparecer.
+
+### Confirmación antes de la dirección
+
+Antes, elegir "confirmar compra" pedía la dirección de entrada, sin forma de
+arrepentirse. Ahora muestra el carrito y pregunta **"¿Confirmar la compra por
+$X?"**; la dirección se pide recién con un sí.
+
+### El cliente no ve el stock
+
+Se quitó la columna `STOCK` de las vistas del catálogo del cliente. Es
+información de gestión, no de compra: al cliente le importa si puede llevar lo
+que quiere, y de eso se entera al agregarlo o al confirmar.
+
+Se aplicó **solo a la consola**. La API no se tocó: esta entrega se demuestra por
+consola, y cambiar el contrato REST habría obligado a rehacer DTOs y tests sin
+beneficio para lo que se entrega.
+
+### Vista de stock del administrador
+
+Se reemplazó el "mostrar productos con stock hasta N" —que obligaba a saber de
+antemano qué se buscaba— por el listado de **todos** los productos ordenados por
+stock, eligiendo si de menor a mayor o al revés. Cada fila se marca como
+`AGOTADO`, `POCO STOCK` u `ok`.
+
+### Sección ALERTAS
+
+Nueva opción 6 del panel de administrador: productos con **menos de 5 unidades**,
+separando los agotados —que ya no se venden— de los que están por agotarse, que
+todavía están a tiempo. El umbral vive en `ProductoService.UMBRAL_ALERTA`, no
+escrito a mano en la vista.
+
+### Cierre de la entrada estándar
+
+`Scanner.nextLine()` lanza `NoSuchElementException` al cerrarse la entrada
+(Ctrl+D, o un guion de prueba que se queda sin líneas), y la aplicación terminaba
+con un stack trace. Ahora se despide y sale limpio.
+
+### Verificación
+
+```
+Tests run: 16, Failures: 0, Errors: 0   (unitarios)
+Tests run: 64, Failures: 0, Errors: 0   (integración)
+BUILD SUCCESS
+```
+
+Dos tests nuevos en `DtoTest` cubren las reglas de formato con casos concretos:
+
+| Caso | Resultado |
+|---|---|
+| `1155550000` | válido |
+| `115555000` · `11555500001` | rechazado por longitud |
+| `11-5555-0000` · `11 5555 0000` · `+541155550000` | rechazado por formato |
+| `11555500aa` | rechazado por letras |
+| `ana.mail.com` · `ana@` · `@mail.com` · `hola` | email rechazado |
+
+Y contra la consola real, alimentada por stdin:
+
+- Registro con email sin arroba, teléfono con guiones y contraseña corta: **se
+  reintenta cada campo por separado** y la cuenta se crea sin recomenzar.
+- Agregar un producto dado de baja desde el catálogo: muestra el error y **vuelve
+  al catálogo**, no al menú.
+- Confirmar y responder que no: vuelve al carrito con todo intacto.
+- ALERTAS: separa 1 agotado de 1 por agotarse.
+- Stock ordenado ascendente: 18 productos, los dos críticos arriba.
+- Alta de proveedor con teléfono `11-2233-4455`: rechazado, reintento, aceptado.

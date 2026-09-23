@@ -39,6 +39,20 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
      */
     List<Producto> findByStockActualLessThanEqualOrderByStockActualAsc(Integer umbral);
 
+    /** Todos los productos, del que menos stock tiene al que mas. */
+    List<Producto> findAllByOrderByStockActualAsc();
+
+    /** Todos los productos, del que mas stock tiene al que menos. */
+    List<Producto> findAllByOrderByStockActualDesc();
+
+    /**
+     * Productos por debajo de un umbral, sin incluirlo.
+     *
+     * <p>Sostiene el panel de alertas: "menos de 5 unidades" es
+     * {@code LessThan(5)}, no {@code LessThanEqual(5)}.</p>
+     */
+    List<Producto> findByStockActualLessThanOrderByStockActualAsc(Integer umbral);
+
     /**
      * Si alguna categoria tiene productos asignados.
      *

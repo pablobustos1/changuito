@@ -2,6 +2,7 @@ package com.tpo.almacen.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -26,8 +27,12 @@ public record UsuarioRegistroRequest(
         @Size(max = 150, message = "El email no puede superar los 150 caracteres")
         String email,
 
+        /* Exactamente 10 digitos y nada mas: sin guiones, espacios ni prefijo.
+         * Al estar en el DTO, la regla vale para la API y para el menu de
+         * consola, que valida contra estas mismas anotaciones. */
         @NotBlank(message = "El telefono es obligatorio")
-        @Size(max = 20, message = "El telefono no puede superar los 20 caracteres")
+        @Pattern(regexp = "\\d{10}",
+                message = "El telefono debe tener exactamente 10 digitos, solo numeros")
         String telefono,
 
         /* El limite de 255 de la columna aplica al hash BCrypt, que ocupa 60

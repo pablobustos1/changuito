@@ -150,14 +150,50 @@ class DtoTest {
     }
 
     @Test
-    @DisplayName("Bean Validation rechaza email mal formado y contrasena corta")
+    @DisplayName("Bean Validation rechaza email sin arroba, telefono corto y contrasena corta")
     void validacionRechazaRegistroInvalido() {
         var invalido = new UsuarioRegistroRequest("Ana", "Perez", "no-es-un-email", "115555", "123");
-        var errores = validator.validate(invalido);
 
-        assertEquals(2, errores.size(), "email con formato invalido y contrasena de menos de 6");
+        var camposConError = validator.validate(invalido).stream()
+                .map(v -> v.getPropertyPath().toString())
+                .collect(java.util.stream.Collectors.toSet());
+
+        assertEquals(java.util.Set.of("email", "telefono", "contrasena"), camposConError);
 
         var valido = new UsuarioRegistroRequest("Ana", "Perez", "ana@mail.com", "1155550000", "secreto123");
         assertTrue(validator.validate(valido).isEmpty());
+    }
+
+    @Test
+    @DisplayName("El telefono exige exactamente 10 digitos, sin letras ni simbolos")
+    void validacionDelTelefono() {
+        java.util.function.Function<String, Boolean> aceptado = telefono ->
+                validator.validate(new UsuarioRegistroRequest(
+                        "Ana", "Perez", "ana@mail.com", telefono, "secreto123")).isEmpty();
+
+        assertTrue(aceptado.apply("1155550000"), "10 digitos: valido");
+
+        assertFalse(aceptado.apply("115555000"), "9 digitos: corto");
+        assertFalse(aceptado.apply("11555500001"), "11 digitos: largo");
+        assertFalse(aceptado.apply("11-5555-0000"), "con guiones");
+        assertFalse(aceptado.apply("11 5555 0000"), "con espacios");
+        assertFalse(aceptado.apply("+541155550000"), "con prefijo internacional");
+        assertFalse(aceptado.apply("11555500aa"), "con letras");
+    }
+
+    @Test
+    @DisplayName("El email tiene que tener arroba")
+    void validacionDelEmail() {
+        java.util.function.Function<String, Boolean> aceptado = email ->
+                validator.validate(new UsuarioRegistroRequest(
+                        "Ana", "Perez", email, "1155550000", "secreto123")).isEmpty();
+
+        assertTrue(aceptado.apply("ana@mail.com"));
+        assertTrue(aceptado.apply("ana.perez@sub.dominio.com.ar"));
+
+        assertFalse(aceptado.apply("ana.mail.com"), "sin arroba");
+        assertFalse(aceptado.apply("ana@"), "sin dominio");
+        assertFalse(aceptado.apply("@mail.com"), "sin nombre");
+        assertFalse(aceptado.apply("hola"), "texto suelto");
     }
 }

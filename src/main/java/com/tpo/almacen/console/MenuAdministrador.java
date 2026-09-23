@@ -50,34 +50,36 @@ public class MenuAdministrador {
             io.print("  4. Dar de baja un producto");
             io.print("  5. Volver a publicar un producto");
             io.print("  --- Stock ---");
-            io.print("  6. Ver stock");
-            io.print("  7. Ver movimientos de stock");
+            io.print("  6. ALERTAS - productos con poco stock");
+            io.print("  7. Ver stock de todos los productos");
+            io.print("  8. Ver movimientos de stock");
             io.print("  --- Proveedores ---");
-            io.print("  8. Ver proveedores");
-            io.print("  9. Agregar proveedor");
-            io.print(" 10. Dar de baja un proveedor");
-            io.print(" 11. Reactivar un proveedor");
+            io.print("  9. Ver proveedores");
+            io.print(" 10. Agregar proveedor");
+            io.print(" 11. Dar de baja un proveedor");
+            io.print(" 12. Reactivar un proveedor");
             io.print("  --- Categorias ---");
-            io.print(" 12. Ver categorias");
-            io.print(" 13. Agregar categoria");
+            io.print(" 13. Ver categorias");
+            io.print(" 14. Agregar categoria");
             io.print("  0. Cerrar sesion");
             io.separador();
 
             try {
-                switch (io.leerEntero("Opcion", 0, 13)) {
+                switch (io.leerEntero("Opcion", 0, 14)) {
                     case 1 -> verProductos();
                     case 2 -> agregarProducto();
                     case 3 -> modificarProducto();
                     case 4 -> darDeBajaProducto();
                     case 5 -> publicarProducto();
-                    case 6 -> verStock();
-                    case 7 -> verMovimientos();
-                    case 8 -> verProveedores();
-                    case 9 -> agregarProveedor();
-                    case 10 -> darDeBajaProveedor();
-                    case 11 -> reactivarProveedor();
-                    case 12 -> verCategorias();
-                    case 13 -> agregarCategoria();
+                    case 6 -> verAlertas();
+                    case 7 -> verStock();
+                    case 8 -> verMovimientos();
+                    case 9 -> verProveedores();
+                    case 10 -> agregarProveedor();
+                    case 11 -> darDeBajaProveedor();
+                    case 12 -> reactivarProveedor();
+                    case 13 -> verCategorias();
+                    case 14 -> agregarCategoria();
                     case 0 -> seguir = false;
                     default -> { }
                 }
@@ -125,10 +127,16 @@ public class MenuAdministrador {
         categorias.forEach(c -> io.printf("  [%d] %s", c.getIdCategoria(), c.getNombre()));
         io.separador();
 
-        String nombre = io.leerTextoObligatorio("Nombre");
-        String detalle = io.leerTextoObligatorio("Detalle");
-        BigDecimal precio = io.leerDecimal("Precio");
-        int stock = io.leerEntero("Stock inicial");
+        Class<ProductoRequest> f = ProductoRequest.class;
+
+        String nombre = io.leerValidado(f, "nombre", "Nombre");
+        if (nombre == null) { cancelado(); return; }
+
+        String detalle = io.leerValidado(f, "detalle", "Detalle");
+        if (detalle == null) { cancelado(); return; }
+
+        BigDecimal precio = io.leerDecimalValidado(f, "precio", "Precio");
+        int stock = io.leerEnteroValidado(f, "stockActual", "Stock inicial");
         int idCategoria = io.leerEntero("Id de categoria");
 
         ProductoDTO creado = productoService.crear(
@@ -153,9 +161,14 @@ public class MenuAdministrador {
         io.aviso("El stock no se edita desde aca: solo cambia por ventas y reposiciones.");
         io.separador();
 
-        String nombre = io.leerTextoObligatorio("Nuevo nombre");
-        String detalle = io.leerTextoObligatorio("Nuevo detalle");
-        BigDecimal precio = io.leerDecimal("Nuevo precio");
+        Class<ProductoRequest> f = ProductoRequest.class;
+        String nombre = io.leerValidado(f, "nombre", "Nuevo nombre");
+        if (nombre == null) { cancelado(); return; }
+
+        String detalle = io.leerValidado(f, "detalle", "Nuevo detalle");
+        if (detalle == null) { cancelado(); return; }
+
+        BigDecimal precio = io.leerDecimalValidado(f, "precio", "Nuevo precio");
         int idCategoria = io.leerEntero("Id de categoria");
 
         // El stock que se manda da igual: ProductoService lo descarta.
@@ -198,24 +211,102 @@ public class MenuAdministrador {
 
     // ---------------------------------------------------------------- STOCK
 
-    private void verStock() {
-        io.titulo("Stock");
-        int umbral = io.leerEntero("Mostrar productos con stock hasta (0 = solo agotados)");
-        List<ProductoDTO> productos = productoService.listarPorStock(umbral);
+    /**
+     * Panel de alertas: productos con menos de cinco unidades.
+     *
+     * <p>Separa los agotados de los que estan por agotarse porque piden acciones
+     * distintas: uno ya se dejo de vender, el otro todavia esta a tiempo. El
+     * umbral vive en {@link ProductoService#UMBRAL_ALERTA}, no escrito a mano
+     * aca.</p>
+     */
+    private void verAlertas() {
+        io.titulo("Alertas de stock");
+        List<ProductoDTO> alertas = productoService.listarAlertasDeStock();
 
-        if (productos.isEmpty()) {
-            io.aviso("Ningun producto con stock menor o igual a " + umbral + ".");
+        if (alertas.isEmpty()) {
+            io.exito("Ningun producto por debajo de " + ProductoService.UMBRAL_ALERTA
+                    + " unidades. No hay nada que reponer.");
             io.enter();
             return;
         }
-        io.printf("  %-5s %-32s %7s %s", "ID", "PRODUCTO", "STOCK", "ESTADO");
+
+        List<ProductoDTO> agotados = alertas.stream()
+                .filter(p -> p.stockActual() == 0).toList();
+        List<ProductoDTO> porAgotarse = alertas.stream()
+                .filter(p -> p.stockActual() > 0).toList();
+
+        if (!agotados.isEmpty()) {
+            io.printf("%n  SIN STOCK - ya no se pueden vender (%d)", agotados.size());
+            io.separador();
+            imprimirLineaDeAlerta(agotados);
+        }
+
+        if (!porAgotarse.isEmpty()) {
+            io.printf("%n  POR AGOTARSE - menos de %d unidades (%d)",
+                    ProductoService.UMBRAL_ALERTA, porAgotarse.size());
+            io.separador();
+            imprimirLineaDeAlerta(porAgotarse);
+        }
+
+        io.separador();
+        io.printf("  %d producto(s) requieren atencion", alertas.size());
+        io.enter();
+    }
+
+    private void imprimirLineaDeAlerta(List<ProductoDTO> productos) {
+        io.printf("  %-5s %-36s %7s %-14s %s", "ID", "PRODUCTO", "STOCK", "ESTADO", "CATEGORIA");
+        for (ProductoDTO p : productos) {
+            io.printf("  %-5d %-36s %7d %-14s %s",
+                    p.idProducto(), recortar(p.nombre(), 36), p.stockActual(),
+                    Boolean.TRUE.equals(p.disponible()) ? "publicado" : "dado de baja",
+                    p.nombreCategoria());
+        }
+    }
+
+    /**
+     * Stock de todos los productos, ordenado.
+     *
+     * <p>Se listan todos y se elige el orden, en vez de pedir un numero de
+     * corte: preguntar "hasta cuanto stock mostrar" obliga a saber de antemano
+     * que se esta buscando, y esconde el resto del inventario.</p>
+     */
+    private void verStock() {
+        io.titulo("Stock de todos los productos");
+        io.print("  1. De menor a mayor stock (los criticos primero)");
+        io.print("  2. De mayor a menor stock");
+        io.separador();
+
+        boolean ascendente = io.leerEntero("Orden", 1, 2) == 1;
+        List<ProductoDTO> productos = productoService.listarOrdenadosPorStock(ascendente);
+
+        if (productos.isEmpty()) {
+            io.aviso("No hay productos cargados.");
+            io.enter();
+            return;
+        }
+
+        io.printf("%n  %-5s %-36s %7s %-14s %s",
+                "ID", "PRODUCTO", "STOCK", "ESTADO", "CATEGORIA");
         io.separador();
         for (ProductoDTO p : productos) {
-            io.printf("  %-5d %-32s %7d %s", p.idProducto(), recortar(p.nombre(), 32),
-                    p.stockActual(),
-                    p.stockActual() == 0 ? "AGOTADO"
-                            : Boolean.TRUE.equals(p.disponible()) ? "publicado" : "dado de baja");
+            String estado;
+            if (p.stockActual() == 0) {
+                estado = "AGOTADO";
+            } else if (p.stockActual() < ProductoService.UMBRAL_ALERTA) {
+                estado = "POCO STOCK";
+            } else {
+                estado = Boolean.TRUE.equals(p.disponible()) ? "ok" : "dado de baja";
+            }
+            io.printf("  %-5d %-36s %7d %-14s %s",
+                    p.idProducto(), recortar(p.nombre(), 36), p.stockActual(),
+                    estado, p.nombreCategoria());
         }
+
+        long criticos = productos.stream()
+                .filter(p -> p.stockActual() < ProductoService.UMBRAL_ALERTA).count();
+        io.separador();
+        io.printf("  %d producto(s) en total | %d por debajo de %d unidades",
+                productos.size(), criticos, ProductoService.UMBRAL_ALERTA);
         io.enter();
     }
 
@@ -267,13 +358,28 @@ public class MenuAdministrador {
 
     private void agregarProveedor() {
         io.titulo("Nuevo proveedor");
-        String nombre = io.leerTextoObligatorio("Nombre");
-        String direccion = io.leerTextoObligatorio("Direccion");
-        String telefono = io.leerTextoObligatorio("Telefono");
+        io.print("  Escribi 0 en cualquier campo para cancelar.");
+        io.separador();
+
+        Class<ProveedorRequest> f = ProveedorRequest.class;
+
+        String nombre = io.leerValidado(f, "nombre", "Nombre");
+        if (nombre == null) { cancelado(); return; }
+
+        String direccion = io.leerValidado(f, "direccion", "Direccion");
+        if (direccion == null) { cancelado(); return; }
+
+        String telefono = io.leerValidado(f, "telefono", "Telefono (10 digitos)");
+        if (telefono == null) { cancelado(); return; }
 
         Proveedor creado = proveedorService.crear(
                 new ProveedorRequest(nombre, direccion, telefono));
         io.exito("Proveedor creado con id " + creado.getIdProveedor() + ".");
+        io.enter();
+    }
+
+    private void cancelado() {
+        io.aviso("Operacion cancelada.");
         io.enter();
     }
 
@@ -318,8 +424,12 @@ public class MenuAdministrador {
 
     private void agregarCategoria() {
         io.titulo("Nueva categoria");
-        String nombre = io.leerTextoObligatorio("Nombre");
-        String detalle = io.leerTextoObligatorio("Detalle");
+        Class<CategoriaRequest> f = CategoriaRequest.class;
+        String nombre = io.leerValidado(f, "nombre", "Nombre");
+        if (nombre == null) { cancelado(); return; }
+
+        String detalle = io.leerValidado(f, "detalle", "Detalle");
+        if (detalle == null) { cancelado(); return; }
 
         Categoria creada = categoriaService.crear(new CategoriaRequest(nombre, detalle));
         io.exito("Categoria creada con id " + creada.getIdCategoria() + ".");

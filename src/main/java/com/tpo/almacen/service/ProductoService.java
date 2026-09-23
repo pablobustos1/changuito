@@ -84,6 +84,38 @@ public class ProductoService {
         return aDTO(productoRepository.findByStockActualLessThanEqualOrderByStockActualAsc(umbral));
     }
 
+    /**
+     * Umbral a partir del cual un producto se considera en alerta.
+     *
+     * <p>Menos de cinco unidades: queda poco margen antes de tener que
+     * reponer.</p>
+     */
+    public static final int UMBRAL_ALERTA = 5;
+
+    /**
+     * Todos los productos ordenados por stock.
+     *
+     * @param ascendente {@code true} deja arriba los que estan por agotarse,
+     *        que es lo que se quiere mirar primero
+     */
+    @Transactional(readOnly = true)
+    public List<ProductoDTO> listarOrdenadosPorStock(boolean ascendente) {
+        return aDTO(ascendente
+                ? productoRepository.findAllByOrderByStockActualAsc()
+                : productoRepository.findAllByOrderByStockActualDesc());
+    }
+
+    /**
+     * Productos que necesitan atencion: menos de {@link #UMBRAL_ALERTA} unidades.
+     *
+     * <p>Incluye los agotados, que son el caso extremo del mismo problema.</p>
+     */
+    @Transactional(readOnly = true)
+    public List<ProductoDTO> listarAlertasDeStock() {
+        return aDTO(productoRepository
+                .findByStockActualLessThanOrderByStockActualAsc(UMBRAL_ALERTA));
+    }
+
     @Transactional(readOnly = true)
     public ProductoDTO obtener(Integer id) {
         return ProductoDTO.desdeEntidad(buscarEntidad(id));

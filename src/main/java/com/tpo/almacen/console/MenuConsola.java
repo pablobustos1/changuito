@@ -108,30 +108,55 @@ public class MenuConsola implements CommandLineRunner {
         }
     }
 
+    /**
+     * Registro con validacion campo por campo.
+     *
+     * <p>Cada dato se pide hasta que cumple las anotaciones de
+     * {@link UsuarioRegistroRequest} — las <b>mismas</b> que aplica la API. Si
+     * el email no tiene arroba o el telefono no tiene diez digitos, se vuelve a
+     * pedir ese campo, no toda la carga.</p>
+     *
+     * <p>Escribiendo {@code 0} en cualquier momento se abandona el registro y
+     * se vuelve al menu.</p>
+     */
     private void registrarse() {
         io.titulo("Registro");
         io.print("  El registro siempre crea una cuenta de Cliente.");
+        io.print("  Escribi 0 en cualquier campo para cancelar.");
         io.separador();
 
-        String nombre = io.leerTextoObligatorio("Nombre");
-        String apellido = io.leerTextoObligatorio("Apellido");
-        String email = io.leerTextoObligatorio("Email");
-        String telefono = io.leerTextoObligatorio("Telefono");
-        String contrasena = io.leerTextoObligatorio("Contrasena (minimo 6 caracteres)");
+        Class<UsuarioRegistroRequest> f = UsuarioRegistroRequest.class;
 
-        if (contrasena.length() < 6) {
-            io.error("La contrasena debe tener al menos 6 caracteres.");
-            io.enter();
-            return;
-        }
+        String nombre = io.leerValidado(f, "nombre", "Nombre");
+        if (nombre == null) { cancelado(); return; }
+
+        String apellido = io.leerValidado(f, "apellido", "Apellido");
+        if (apellido == null) { cancelado(); return; }
+
+        String email = io.leerValidado(f, "email", "Email");
+        if (email == null) { cancelado(); return; }
+
+        String telefono = io.leerValidado(f, "telefono", "Telefono (10 digitos)");
+        if (telefono == null) { cancelado(); return; }
+
+        String contrasena = io.leerValidado(f, "contrasena", "Contrasena (minimo 6 caracteres)");
+        if (contrasena == null) { cancelado(); return; }
 
         try {
             UsuarioDTO creado = usuarioService.registrar(new UsuarioRegistroRequest(
                     nombre, apellido, email, telefono, contrasena));
             io.exito("Cuenta creada para " + creado.email() + ". Ya podes iniciar sesion.");
         } catch (ReglaNegocioException e) {
+            // Email ya registrado: es una regla de negocio, no de formato, y por
+            // eso la detecta el Service y no las anotaciones.
             io.error(e.getMessage());
         }
         io.enter();
     }
+
+    private void cancelado() {
+        io.aviso("Registro cancelado.");
+        io.enter();
+    }
+
 }
