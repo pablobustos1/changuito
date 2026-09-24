@@ -21,6 +21,8 @@ con la reposición del proveedor.
 | `schema_almacen.sql` | Esquema MySQL completo — **la base se crea desde acá, no desde las entidades** |
 | `DOCUMENTACION.md` | Bitácora de desarrollo y justificación de cada decisión |
 | `DEFENSA.md` | Las preguntas de guía de la cátedra, respondidas contra el código |
+| `ENDPOINTS.md` | Los 15 endpoints principales, con ejemplos y códigos de respuesta |
+| `docs/Documentacion_Changuito.docx` | **Documento de entrega**, para subir al campus |
 | `docs/changuito.postman_collection.json` | Colección de Postman: 62 peticiones |
 | `docs/Local.postman_environment.json` | Environment `Local` con `base_url` |
 | `docs/consigna-TPO.pdf` | Consigna y rúbrica de la cátedra |
