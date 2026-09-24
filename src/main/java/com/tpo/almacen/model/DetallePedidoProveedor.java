@@ -7,10 +7,10 @@ import java.math.BigDecimal;
  * Una linea de la orden de compra: que producto se le pide al proveedor, en que
  * cantidad y a que precio de compra.
  *
- * <p>Es la fuente de la reposicion: cuando el PedidoProveedor pasa a
- * "recibido", el observador recorre estas lineas sumando {@code cantidad} al
- * stock de cada producto y generando un MovimientoStock de entrada por cada una
- * (CONTEXTO_NEGOCIO.md §5, Evento 3).</p>
+ * <p>Es la fuente de la reposicion: cuando el PedidoProveedor pase a
+ * "recibido", habra que recorrer estas lineas sumando {@code cantidad} al stock
+ * de cada producto y registrando un MovimientoStock de entrada por cada una. El
+ * ciclo de reposicion queda fuera del alcance de esta entrega.</p>
  *
  * <p>Sin endpoints propios: se gestiona a traves de su PedidoProveedor
  * (DISENO.md §4).</p>

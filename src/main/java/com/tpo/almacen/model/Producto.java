@@ -13,9 +13,8 @@ import java.math.BigDecimal;
  * <p>Reglas de DISENO.md §4 que condicionan este modelo:</p>
  * <ul>
  *   <li>{@code stockActual} nunca se edita desde un endpoint de Update. Solo
- *       cambia por eventos de negocio: venta confirmada o recepcion de un
- *       PedidoProveedor. Por eso su setter existe pero lo usan los
- *       observadores, no el Controller.</li>
+ *       cambia por eventos de negocio: venta confirmada o reposicion. Por eso su
+ *       setter existe pero lo usa ProductoService, no el Controller.</li>
  *   <li>El Delete es baja logica: se pone {@code disponible} en false, no se
  *       borra la fila. Un producto borrado fisicamente dejaria huerfanos los
  *       DetallePedido de pedidos ya confirmados, que son comprobantes.</li>
@@ -51,7 +50,7 @@ public class Producto {
     @Column(name = "precio", nullable = false, precision = 10, scale = 2)
     private BigDecimal precio;
 
-    /** Unidades en deposito. Solo lo modifican los observadores de stock. */
+    /** Unidades en deposito. Solo cambia al confirmarse una venta o al reponer. */
     @Column(name = "stockActual", nullable = false)
     private Integer stockActual = 0;
 

@@ -13,14 +13,9 @@ import jakarta.persistence.Table;
  * <p>El cliente lo elige al confirmar la compra (CONTEXTO_NEGOCIO.md §3.5) y
  * queda registrado en el Pedido como parte del comprobante.</p>
  *
- * <p>Esta entidad guarda el <em>dato</em> del medio de pago; el
- * <em>algoritmo</em> de cobro vive aparte, en las implementaciones de
- * {@code IEstrategiaPago} (DISENO.md §5.3, patron Strategy). El campo
- * {@code tipo} es lo que permite a {@code ProcesadorPago} elegir la estrategia
- * concreta sin que PedidoService conozca ninguna de ellas.</p>
- *
- * <p>Separarlos es lo que hace que agregar un medio de pago nuevo sea insertar
- * una fila y sumar una clase, sin tocar el codigo existente (OCP).</p>
+ * <p>Esta entidad guarda el dato del medio de pago, no el algoritmo de cobro.
+ * En esta entrega no hay seleccion: todos los pedidos usan el medio
+ * predeterminado, y la columna {@code idMedioPago} de PEDIDO es NOT NULL.</p>
  *
  * <p>Tabla: {@code MEDIOPAGO}</p>
  */
