@@ -16,6 +16,12 @@ target/
 .classpath
 .project
 
+# Carpetas que crea Postman al abrir el proyecto como directorio de trabajo.
+# Convierte la coleccion en archivos .yaml sueltos; la fuente sigue siendo
+# docs/changuito.postman_collection.json, que es lo que se entrega.
+.postman/
+postman/
+
 # Sistema operativo
 .DS_Store
 Thumbs.db
