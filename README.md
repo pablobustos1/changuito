@@ -16,7 +16,7 @@ con la reposición del proveedor.
 
 | Archivo | Contenido |
 |---|---|
-| `DISEÑO.md` | Arquitectura, entidades, relaciones y los 5 patrones de diseño |
+| `DISEÑO.md` | Arquitectura, entidades, relaciones y los patrones de diseño previstos |
 | `CONTEXTO_NEGOCIO.md` | Reglas de negocio, flujos de Cliente y Administrador, ciclo de eventos |
 | `schema_almacen.sql` | Esquema MySQL completo — **la base se crea desde acá, no desde las entidades** |
 | `DOCUMENTACION.md` | Bitácora de desarrollo y justificación de cada decisión |
@@ -26,6 +26,11 @@ con la reposición del proveedor.
 | `docs/changuito.postman_collection.json` | Colección de Postman: 62 peticiones |
 | `docs/Local.postman_environment.json` | Environment `Local` con `base_url` |
 | `docs/consigna-TPO.pdf` | Consigna y rúbrica de la cátedra |
+
+De los cinco patrones previstos en `DISEÑO.md`, esta etapa implementa tres:
+**Repository**, **DTO** y **Factory**. Strategy y Observer quedaron afuera porque
+sus casos de uso —medios de pago y ciclo de reposición— no entraron en el alcance.
+El razonamiento completo está en `DEFENSA.md`, sección de patrones de diseño.
 
 ## Requisitos
 
@@ -191,8 +196,7 @@ src/main/java/com/tpo/almacen/
 ├── service/                  lógica de negocio
 ├── controller/               endpoints REST
 ├── dto/                      objetos de transferencia — patrón DTO
-├── event/                    patrón Observer
-├── payment/                  patrón Strategy
+├── console/                  menú de texto — segunda capa de presentación
 └── exception/                excepciones propias y manejador global
 ```
 
@@ -208,4 +212,6 @@ y `/api/movimientos`.
 
 ## Estado
 
-Etapa 1 en desarrollo. El avance paso a paso está registrado en `DOCUMENTACION.md`.
+Etapa 1 entregada: 36 endpoints REST, 14 entidades, 80 tests en verde. El avance
+paso a paso está registrado en `DOCUMENTACION.md` y las preguntas de la defensa,
+respondidas contra el código, en `DEFENSA.md`.
