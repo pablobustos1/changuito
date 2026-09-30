@@ -11,13 +11,14 @@ import java.util.List;
  * saca mercaderia del deposito, este la trae.
  *
  * <p>La genera el administrador cuando el stock de un producto esta bajo o
- * llego a cero (CONTEXTO_NEGOCIO.md §4). Cuando la mercaderia llega
- * fisicamente, marca el pedido como "recibido", y ese cambio de estado dispara
- * el EventoPedidoProveedorRecibido que repone el stock automaticamente.</p>
+ * llego a cero (CONTEXTO_NEGOCIO.md §4), y al recibirse la mercaderia repone el
+ * stock. Ese ciclo completo quedo fuera del alcance de la Etapa 1: la entidad y
+ * su repository estan mapeados porque las tablas existen en el esquema, pero no
+ * hay Service ni Controller que los use todavia.</p>
  *
- * <p>Ese es el cierre del ciclo integrador: venta -> stock en cero -> alerta ->
- * orden de compra -> recepcion -> stock repuesto, sin que ninguna clase le
- * pregunte directamente a otra si algo paso.</p>
+ * <p>Lo que si esta implementado del ciclo es la deteccion: el descuento de
+ * stock al confirmar un pedido (PedidoService.confirmar) y la alerta de stock
+ * bajo (ProductoService.listarAlertasDeStock). Falta la parte de reposicion.</p>
  *
  * <p>Tabla: {@code PEDIDOPROVEEDOR}</p>
  */

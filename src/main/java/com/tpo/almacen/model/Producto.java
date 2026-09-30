@@ -58,8 +58,8 @@ public class Producto {
      * Si el producto se puede comprar.
      *
      * <p>Se pone en false por dos caminos distintos: la baja logica que hace el
-     * administrador (DISENO.md §4) y el EventoStockAgotado, cuando el stock
-     * llega a cero (CONTEXTO_NEGOCIO.md §5).</p>
+     * administrador (DISENO.md §4) y ProductoService.descontarStock, cuando el
+     * stock llega a cero (CONTEXTO_NEGOCIO.md §5).</p>
      */
     @Column(name = "disponible", nullable = false)
     private Boolean disponible = true;
