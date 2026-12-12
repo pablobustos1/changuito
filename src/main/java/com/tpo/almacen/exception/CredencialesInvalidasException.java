@@ -16,4 +16,13 @@ public class CredencialesInvalidasException extends RuntimeException {
     public CredencialesInvalidasException() {
         super("Email o contrasena incorrectos");
     }
+
+    /**
+     * Para quien ya sabe de quien es la cuenta (por ejemplo, cambiar la
+     * contrasena estando logueado) y solo necesita un mensaje mas puntual que
+     * "email o contrasena incorrectos" — no hay email de por medio aca.
+     */
+    public CredencialesInvalidasException(String mensaje) {
+        super(mensaje);
+    }
 }

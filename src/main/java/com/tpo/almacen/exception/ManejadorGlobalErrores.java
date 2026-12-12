@@ -33,6 +33,10 @@ import java.util.Map;
  *   <li><b>400 Bad Request</b> — el pedido esta mal escrito: falta un campo,
  *       el JSON esta roto, un id no es un numero. El cliente tiene que
  *       corregirlo.</li>
+ *   <li><b>401 Unauthorized</b> — no se sabe quien pide esto: credenciales de
+ *       login invalidas, o falta un token de sesion valido.</li>
+ *   <li><b>403 Forbidden</b> — se sabe quien pide esto, pero no puede: le
+ *       falta el rol, o el recurso es de otra cuenta.</li>
  *   <li><b>404 Not Found</b> — el pedido esta bien pero el recurso no existe.</li>
  *   <li><b>409 Conflict</b> — el pedido esta bien y el recurso existe, pero la
  *       operacion choca con el estado actual del sistema: no hay stock, el
@@ -96,6 +100,30 @@ public class ManejadorGlobalErrores {
                                                         HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(
                 ErrorResponse.de(409, "Conflict", ex.getMessage(), req.getRequestURI()));
+    }
+
+    /**
+     * 401 — la operacion requiere sesion y no hay una valida (falta el
+     * token, o el que llego esta vencido o mal formado). Ver
+     * {@code com.tpo.almacen.security.ContextoAutenticacion}.
+     */
+    @ExceptionHandler(SesionInvalidaException.class)
+    public ResponseEntity<ErrorResponse> sesionInvalida(SesionInvalidaException ex,
+                                                         HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                ErrorResponse.de(401, "Unauthorized", ex.getMessage(), req.getRequestURI()));
+    }
+
+    /**
+     * 403 — hay sesion, pero el rol o la propiedad del recurso no alcanzan
+     * para esta operacion. Distinto de 401: aca si se sabe quien es, solo
+     * que no puede hacer esto.
+     */
+    @ExceptionHandler(AccesoDenegadoException.class)
+    public ResponseEntity<ErrorResponse> accesoDenegado(AccesoDenegadoException ex,
+                                                        HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                ErrorResponse.de(403, "Forbidden", ex.getMessage(), req.getRequestURI()));
     }
 
     /**

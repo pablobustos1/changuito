@@ -143,12 +143,29 @@ mover a otro equipo sin recompilar.
 | `DB_PASSWORD` | `root` | Contraseña |
 | `SERVER_PORT` | `8080` | Puerto del back-end |
 | `CORS_ORIGINS` | `http://localhost:5500,...` | Orígenes habilitados para el front-end |
+| `JWT_SECRET` | clave de desarrollo | Clave HMAC para firmar el token de sesión (≥32 caracteres) |
+| `JWT_EXPIRACION_MINUTOS` | `120` | Vigencia del token de sesión |
+| `MAIL_HOST` | `localhost` | Host SMTP para el mail de recuperación de contraseña |
+| `MAIL_PORT` | `1025` | Puerto SMTP (`1025` es el de `npx maildev`, ver sección de tests) |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | vacío | Credenciales SMTP, si el servidor las pide |
+| `MAIL_SMTP_AUTH` / `MAIL_SMTP_STARTTLS` | `false` | Autenticación y TLS del SMTP |
+| `FRONTEND_URL` | `http://localhost:5173` | Base del link que va dentro del mail de recuperación |
 
 Ejemplo apuntando a otra máquina:
 
 ```bash
 DB_HOST=192.168.0.20 DB_USER=almacen DB_PASSWORD=secreto mvn spring-boot:run
 ```
+
+### Probar el mail de recuperación de contraseña sin un proveedor real
+
+```bash
+npx maildev
+```
+
+Levanta un SMTP falso en `localhost:1025` (el default de `MAIL_HOST`/`MAIL_PORT`,
+no hace falta configurar nada más) con una bandeja web en http://localhost:1080
+donde se puede ver el mail y copiar el link del token.
 
 ## Tests
 
@@ -170,6 +187,17 @@ en lugar de volver a correr el script alcanza con:
 USE Almacen;
 ALTER TABLE PRODUCTO  ADD COLUMN disponible BOOLEAN NOT NULL DEFAULT TRUE AFTER stockActual;
 ALTER TABLE PROVEEDOR ADD COLUMN activo     BOOLEAN NOT NULL DEFAULT TRUE AFTER telefono;
+
+CREATE TABLE TOKENRESETCONTRASENA (
+    idToken INT AUTO_INCREMENT PRIMARY KEY,
+    tokenHash VARCHAR(64) NOT NULL UNIQUE,
+    idUsuario INT NOT NULL,
+    creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expiracion DATETIME NOT NULL,
+    usado BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_tokenreset_usuario
+        FOREIGN KEY (idUsuario) REFERENCES USUARIO(idUsuario)
+);
 ```
 
 Si preferís empezar de cero: `DROP DATABASE Almacen;` y volvé a ejecutar
@@ -215,3 +243,8 @@ y `/api/movimientos`.
 Etapa 1 entregada: 36 endpoints REST, 14 entidades, 80 tests en verde. El avance
 paso a paso está registrado en `DOCUMENTACION.md` y las preguntas de la defensa,
 respondidas contra el código, en `DEFENSA.md`.
+
+Entrega final (Etapa 2): sesión real con JWT, permisos por rol y por
+propiedad del recurso, y recuperación de contraseña por mail — ver
+`ENDPOINTS.md` para el detalle de cada endpoint nuevo (10.2, 11.2, 11.3) y
+`security/`. 88 tests en verde (`./mvnw verify`).

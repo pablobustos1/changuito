@@ -91,7 +91,11 @@ public class MenuConsola implements CommandLineRunner {
         String contrasena = io.leerTextoObligatorio("Contrasena");
 
         try {
-            UsuarioDTO usuario = usuarioService.autenticar(new LoginRequest(email, contrasena));
+            // La consola corre en el mismo proceso y no pasa por HTTP, asi que
+            // no usa el token de la SesionDTO (no hay JwtAuthFilter de por
+            // medio aca): solo le interesan los datos del usuario para elegir
+            // el menu.
+            UsuarioDTO usuario = usuarioService.autenticar(new LoginRequest(email, contrasena)).usuario();
             io.exito("Bienvenido, " + usuario.nombre() + ". Rol: " + usuario.rol() + ".");
 
             // El rol decide el menu. Es la misma distincion que hace

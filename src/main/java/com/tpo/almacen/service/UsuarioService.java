@@ -1,7 +1,10 @@
 package com.tpo.almacen.service;
 
 import com.tpo.almacen.config.CargaInicial;
+import com.tpo.almacen.dto.SesionDTO;
 import com.tpo.almacen.dto.UsuarioDTO;
+import com.tpo.almacen.dto.request.ActualizarPerfilRequest;
+import com.tpo.almacen.dto.request.CambiarContrasenaRequest;
 import com.tpo.almacen.dto.request.LoginRequest;
 import com.tpo.almacen.dto.request.UsuarioRegistroRequest;
 import com.tpo.almacen.exception.CredencialesInvalidasException;
@@ -11,6 +14,7 @@ import com.tpo.almacen.model.Rol;
 import com.tpo.almacen.model.Usuario;
 import com.tpo.almacen.repository.RolRepository;
 import com.tpo.almacen.repository.UsuarioRepository;
+import com.tpo.almacen.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,13 +33,16 @@ public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final RolRepository rolRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public UsuarioService(UsuarioRepository usuarioRepository,
                           RolRepository rolRepository,
-                          PasswordEncoder passwordEncoder) {
+                          PasswordEncoder passwordEncoder,
+                          JwtService jwtService) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     /**
@@ -72,11 +79,12 @@ public class UsuarioService {
     }
 
     /**
-     * Valida credenciales y devuelve el usuario.
+     * Valida credenciales y devuelve el usuario junto con un token de sesion.
      *
-     * <p>Login simple, sin JWT ni sesion: el cliente se queda con el
-     * {@link UsuarioDTO} y su id, que usa despues para operar sobre su carrito.
-     * La gestion de sesiones queda para la Etapa 2.</p>
+     * <p>Etapa 2: ahora si hay JWT. El cliente manda ese token en el header
+     * {@code Authorization} de cada pedido privado
+     * ({@code com.tpo.almacen.security.JwtAuthFilter} lo valida), en vez de
+     * mandar el id "a mano" en la URL y que el servidor confie en el.</p>
      *
      * <p>Los dos caminos de fallo —email inexistente y contrasena incorrecta—
      * lanzan la <b>misma</b> excepcion con el mismo mensaje. Distinguirlos
@@ -84,7 +92,7 @@ public class UsuarioService {
      * mirando cual de los dos errores vuelve.</p>
      */
     @Transactional(readOnly = true)
-    public UsuarioDTO autenticar(LoginRequest credenciales) {
+    public SesionDTO autenticar(LoginRequest credenciales) {
         Usuario usuario = usuarioRepository.findByEmail(credenciales.email())
                 .orElseThrow(CredencialesInvalidasException::new);
 
@@ -94,7 +102,39 @@ public class UsuarioService {
             throw new CredencialesInvalidasException();
         }
 
-        return UsuarioDTO.desdeEntidad(usuario);
+        String token = jwtService.generar(usuario.getIdUsuario(), usuario.getRol().getTipo());
+        return new SesionDTO(UsuarioDTO.desdeEntidad(usuario), token);
+    }
+
+    /**
+     * Edita nombre, apellido y telefono de una cuenta ya existente.
+     *
+     * <p>Ni el email ni el rol se tocan aca: el email es la credencial de
+     * login, y el rol nunca se auto-asigna por este ni ningun otro endpoint
+     * (CONTEXTO_NEGOCIO.md §2).</p>
+     */
+    @Transactional
+    public UsuarioDTO actualizarPerfil(Integer id, ActualizarPerfilRequest datos) {
+        Usuario usuario = buscarEntidad(id);
+        usuario.setNombre(datos.nombre());
+        usuario.setApellido(datos.apellido());
+        usuario.setTelefono(datos.telefono());
+        return UsuarioDTO.desdeEntidad(usuarioRepository.save(usuario));
+    }
+
+    /**
+     * Cambia la contrasena de una cuenta ya logueada, verificando primero la
+     * contrasena actual (no alcanza con estar autenticado: si alguien deja la
+     * sesion abierta, esto evita que cualquiera la cambie sin saberla).
+     */
+    @Transactional
+    public void cambiarContrasena(Integer id, CambiarContrasenaRequest datos) {
+        Usuario usuario = buscarEntidad(id);
+        if (!passwordEncoder.matches(datos.contrasenaActual(), usuario.getContrasena())) {
+            throw new CredencialesInvalidasException("La contrasena actual no es correcta");
+        }
+        usuario.setContrasena(passwordEncoder.encode(datos.contrasenaNueva()));
+        usuarioRepository.save(usuario);
     }
 
     @Transactional(readOnly = true)

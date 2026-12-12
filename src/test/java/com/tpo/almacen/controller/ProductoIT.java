@@ -6,6 +6,7 @@ import com.tpo.almacen.model.Categoria;
 import com.tpo.almacen.model.Producto;
 import com.tpo.almacen.repository.CategoriaRepository;
 import com.tpo.almacen.repository.ProductoRepository;
+import com.tpo.almacen.security.JwtService;
 import com.tpo.almacen.service.ProductoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -34,6 +36,7 @@ class ProductoIT {
     @Autowired private CategoriaRepository categoriaRepository;
     @Autowired private ProductoRepository productoRepository;
     @Autowired private ProductoService productoService;
+    @Autowired private JwtService jwtService;
 
     private Categoria categoria;
 
@@ -46,6 +49,11 @@ class ProductoIT {
         Producto p = new Producto(nombre, "detalle", new BigDecimal(precio), stock, categoria);
         p.setDisponible(disponible);
         return productoRepository.save(p);
+    }
+
+    /** Token de un Administrador que no existe como fila: alcanza para el rol, no hace falta persistirlo. */
+    private MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder builder) {
+        return builder.header("Authorization", "Bearer " + jwtService.generar(-1, "Administrador"));
     }
 
     private String cuerpoProducto(String nombre, String precio, int stock) {
@@ -78,7 +86,7 @@ class ProductoIT {
         guardar("Visible IT", "100.00", 10, true);
         guardar("Oculto IT", "200.00", 10, false);
 
-        String respuesta = mockMvc.perform(get("/api/productos/todos"))
+        String respuesta = mockMvc.perform(admin(get("/api/productos/todos")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -110,9 +118,9 @@ class ProductoIT {
     @Test
     @DisplayName("POST /productos crea con 201 y queda disponible")
     void creaProducto() throws Exception {
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(admin(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoProducto("Yerba IT", "3500.50", 20)))
+                        .content(cuerpoProducto("Yerba IT", "3500.50", 20))))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.nombre").value("Yerba IT"))
@@ -124,9 +132,9 @@ class ProductoIT {
     @Test
     @DisplayName("Un producto creado con stock 0 nace no disponible")
     void productoSinStockNaceOculto() throws Exception {
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(admin(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoProducto("SinStock IT", "100.00", 0)))
+                        .content(cuerpoProducto("SinStock IT", "100.00", 0))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.disponible").value(false));
     }
@@ -134,9 +142,9 @@ class ProductoIT {
     @Test
     @DisplayName("POST /productos con precio cero devuelve 400")
     void rechazaPrecioInvalido() throws Exception {
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(admin(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoProducto("Gratis IT", "0.00", 5)))
+                        .content(cuerpoProducto("Gratis IT", "0.00", 5))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores.precio").value("El precio debe ser mayor a cero"));
     }
@@ -144,11 +152,11 @@ class ProductoIT {
     @Test
     @DisplayName("POST /productos con categoria inexistente devuelve 404")
     void rechazaCategoriaInexistente() throws Exception {
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(admin(post("/api/productos")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre": "Huerfano IT", "detalle": "d", "precio": 100.00,
-                                 "stockActual": 5, "idCategoria": 999999}"""))
+                                 "stockActual": 5, "idCategoria": 999999}""")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("No existe Categoria con id 999999"));
     }
@@ -158,9 +166,9 @@ class ProductoIT {
     void actualizarIgnoraElStock() throws Exception {
         Producto producto = guardar("Original IT", "100.00", 7, true);
 
-        mockMvc.perform(put("/api/productos/" + producto.getIdProducto())
+        mockMvc.perform(admin(put("/api/productos/" + producto.getIdProducto())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoProducto("Renombrado IT", "150.00", 9999)))
+                        .content(cuerpoProducto("Renombrado IT", "150.00", 9999))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nombre").value("Renombrado IT"))
                 .andExpect(jsonPath("$.precio").value(150.00))
@@ -176,7 +184,7 @@ class ProductoIT {
         Producto producto = guardar("ABorrar IT", "100.00", 10, true);
         int id = producto.getIdProducto();
 
-        mockMvc.perform(delete("/api/productos/" + id)).andExpect(status().isNoContent());
+        mockMvc.perform(admin(delete("/api/productos/" + id))).andExpect(status().isNoContent());
 
         // La fila sigue existiendo.
         mockMvc.perform(get("/api/productos/" + id))
@@ -197,7 +205,7 @@ class ProductoIT {
     void noSePublicaSinStock() throws Exception {
         Producto agotado = guardar("Agotado IT", "100.00", 0, false);
 
-        mockMvc.perform(patch("/api/productos/" + agotado.getIdProducto() + "/activar"))
+        mockMvc.perform(admin(patch("/api/productos/" + agotado.getIdProducto() + "/activar")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
                         .value(org.hamcrest.Matchers.containsString("no tiene stock")));
@@ -208,7 +216,7 @@ class ProductoIT {
     void reactivaConStock() throws Exception {
         Producto producto = guardar("Vuelve IT", "100.00", 4, false);
 
-        mockMvc.perform(patch("/api/productos/" + producto.getIdProducto() + "/activar"))
+        mockMvc.perform(admin(patch("/api/productos/" + producto.getIdProducto() + "/activar")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.disponible").value(true));
     }
@@ -222,7 +230,7 @@ class ProductoIT {
         guardar("Poquito IT", "100.00", 2, true);
         guardar("DeSobra IT", "100.00", 500, true);
 
-        String conUmbral3 = mockMvc.perform(get("/api/productos/stock").param("umbral", "3"))
+        String conUmbral3 = mockMvc.perform(admin(get("/api/productos/stock").param("umbral", "3")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].stockActual").value(0))
                 .andReturn().getResponse().getContentAsString();

@@ -2,6 +2,7 @@ package com.tpo.almacen.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tpo.almacen.repository.UsuarioRepository;
+import com.tpo.almacen.security.JwtService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,6 +27,7 @@ class UsuarioYLoginIT {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper json;
     @Autowired private UsuarioRepository usuarioRepository;
+    @Autowired private JwtService jwtService;
 
     private static final String REGISTRO = """
             {"nombre": "Ana", "apellido": "Perez", "email": "ana.it@mail.com",
@@ -34,6 +37,11 @@ class UsuarioYLoginIT {
         mockMvc.perform(post("/api/usuarios")
                 .contentType(MediaType.APPLICATION_JSON).content(REGISTRO))
                 .andExpect(status().isCreated());
+    }
+
+    /** Token de un Administrador que no existe como fila: alcanza para el rol, no hace falta persistirlo. */
+    private MockHttpServletRequestBuilder comoAdministrador(MockHttpServletRequestBuilder builder) {
+        return builder.header("Authorization", "Bearer " + jwtService.generar(-1, "Administrador"));
     }
 
     @Test
@@ -112,9 +120,10 @@ class UsuarioYLoginIT {
                         .content("""
                                 {"email": "ana.it@mail.com", "contrasena": "secreto123"}"""))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("ana.it@mail.com"))
-                .andExpect(jsonPath("$.nombre").value("Ana"))
-                .andExpect(jsonPath("$.rol").value("Cliente"));
+                .andExpect(jsonPath("$.usuario.email").value("ana.it@mail.com"))
+                .andExpect(jsonPath("$.usuario.nombre").value("Ana"))
+                .andExpect(jsonPath("$.usuario.rol").value("Cliente"))
+                .andExpect(jsonPath("$.token").exists());
     }
 
     @Test
@@ -147,7 +156,7 @@ class UsuarioYLoginIT {
     void elListadoNoExponeContrasenas() throws Exception {
         registrarAna();
 
-        String respuesta = mockMvc.perform(get("/api/usuarios"))
+        String respuesta = mockMvc.perform(comoAdministrador(get("/api/usuarios")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -158,7 +167,10 @@ class UsuarioYLoginIT {
     @Test
     @DisplayName("GET /usuarios/{id} inexistente devuelve 404")
     void usuarioInexistente() throws Exception {
-        mockMvc.perform(get("/api/usuarios/999999"))
+        // El id 999999 no es ni el propio ni hay sesion admin salvo que se mande
+        // el token de Administrador: sin el, el chequeo de propiedad daria 403
+        // antes de llegar al 404 real del servicio.
+        mockMvc.perform(comoAdministrador(get("/api/usuarios/999999")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("No existe Usuario con id 999999"));
     }

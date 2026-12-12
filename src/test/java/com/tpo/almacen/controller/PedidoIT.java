@@ -2,6 +2,7 @@ package com.tpo.almacen.controller;
 
 import com.tpo.almacen.model.*;
 import com.tpo.almacen.repository.*;
+import com.tpo.almacen.security.JwtService;
 import com.tpo.almacen.service.PedidoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -11,6 +12,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -33,6 +35,7 @@ class PedidoIT {
     @Autowired private CarritoRepository carritoRepository;
     @Autowired private PedidoRepository pedidoRepository;
     @Autowired private MovimientoStockRepository movimientoStockRepository;
+    @Autowired private JwtService jwtService;
 
     private Usuario usuario;
     private Categoria categoria;
@@ -55,12 +58,22 @@ class PedidoIT {
                 nombre, "detalle", new BigDecimal(precio), stock, categoria));
     }
 
+    /** Agrega el token de Ana: carrito y pedidos por usuario exigen ser el dueno o Administrador. */
+    private MockHttpServletRequestBuilder autenticado(MockHttpServletRequestBuilder builder) {
+        return builder.header("Authorization", "Bearer " + jwtService.generar(id(), "Cliente"));
+    }
+
+    /** Token de un Administrador que no existe como fila: alcanza para el rol, no hace falta persistirlo. */
+    private MockHttpServletRequestBuilder comoAdministrador(MockHttpServletRequestBuilder builder) {
+        return builder.header("Authorization", "Bearer " + jwtService.generar(-1, "Administrador"));
+    }
+
     private void alCarrito(Producto p, int cantidad) throws Exception {
-        mockMvc.perform(post("/api/carrito/" + id() + "/items")
+        mockMvc.perform(autenticado(post("/api/carrito/" + id() + "/items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"idProducto": %d, "cantidad": %d}"""
-                                .formatted(p.getIdProducto(), cantidad)))
+                                .formatted(p.getIdProducto(), cantidad))))
                 .andExpect(status().isOk());
     }
 
@@ -74,8 +87,8 @@ class PedidoIT {
         alCarrito(yerba, 2);
         alCarrito(azucar, 3);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.estado").value("pagado"))
@@ -94,8 +107,8 @@ class PedidoIT {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
         alCarrito(yerba, 4);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)));
 
         Producto recargado = productoRepository.findById(yerba.getIdProducto()).orElseThrow();
         assertEquals(6, recargado.getStockActual());
@@ -108,8 +121,8 @@ class PedidoIT {
         Producto ultimo = producto("Ultimo IT", "1000.00", 2);
         alCarrito(ultimo, 2);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)));
 
         Producto recargado = productoRepository.findById(ultimo.getIdProducto()).orElseThrow();
         assertEquals(0, recargado.getStockActual());
@@ -129,8 +142,8 @@ class PedidoIT {
         alCarrito(yerba, 2);
         alCarrito(azucar, 3);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)));
 
         var movimientos = movimientoStockRepository
                 .findByProducto_IdProductoOrderByFechaDesc(yerba.getIdProducto());
@@ -139,7 +152,8 @@ class PedidoIT {
         assertEquals(2, movimientos.get(0).getCantidad());
         assertTrue(movimientos.get(0).getDetalle().startsWith("Venta - pedido #"));
 
-        mockMvc.perform(get("/api/movimientos").param("tipo", "salida"))
+        // Auditoria de stock: es informacion interna del almacen, solo Administrador.
+        mockMvc.perform(comoAdministrador(get("/api/movimientos").param("tipo", "salida")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].tipo").value("salida"));
     }
@@ -152,10 +166,10 @@ class PedidoIT {
         Integer idCarrito = carritoRepository.findByUsuario_IdUsuario(id())
                 .orElseThrow().getIdCarrito();
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)));
 
-        mockMvc.perform(get("/api/carrito/" + id()))
+        mockMvc.perform(autenticado(get("/api/carrito/" + id())))
                 .andExpect(jsonPath("$.detalles").isEmpty())
                 .andExpect(jsonPath("$.sumaTotal").value(0.00));
 
@@ -171,8 +185,8 @@ class PedidoIT {
         Producto yerba = producto("Yerba IT", "3500.00", 10);
         alCarrito(yerba, 2);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(jsonPath("$.detalles[0].precioUnitario").value(3500.00))
                 .andExpect(jsonPath("$.total").value(7000.00));
 
@@ -180,7 +194,7 @@ class PedidoIT {
         yerba.setPrecio(new BigDecimal("7000.00"));
         productoRepository.save(yerba);
 
-        mockMvc.perform(get("/api/pedidos/usuario/" + id()))
+        mockMvc.perform(autenticado(get("/api/pedidos/usuario/" + id())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].detalles[0].precioUnitario").value(3500.00))
                 .andExpect(jsonPath("$[0].total").value(7000.00));
@@ -193,10 +207,10 @@ class PedidoIT {
     void carritoVacio() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
         alCarrito(yerba, 1);
-        mockMvc.perform(delete("/api/carrito/" + id()));
+        mockMvc.perform(autenticado(delete("/api/carrito/" + id())));
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
                         .value("El carrito esta vacio, no hay nada que confirmar"));
@@ -205,8 +219,8 @@ class PedidoIT {
     @Test
     @DisplayName("Confirmar sin carrito devuelve 404")
     void sinCarrito() throws Exception {
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(status().isNotFound());
     }
 
@@ -216,10 +230,10 @@ class PedidoIT {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
         alCarrito(yerba, 1);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"direccion": ""}"""))
+                                {"direccion": ""}""")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores.direccion")
                         .value("La direccion de envio es obligatoria"));
@@ -235,8 +249,8 @@ class PedidoIT {
         yerba.setStockActual(3);
         productoRepository.save(yerba);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errores.producto").value("Yerba IT"))
                 .andExpect(jsonPath("$.errores.solicitado").value("8"))
@@ -259,8 +273,8 @@ class PedidoIT {
         long pedidosAntes = pedidoRepository.count();
         long movimientosAntes = movimientoStockRepository.count();
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(status().isConflict());
 
         assertEquals(pedidosAntes, pedidoRepository.count(),
@@ -273,7 +287,7 @@ class PedidoIT {
                 .orElseThrow().getStockActual(),
                 "La validacion previa evita descontar productos de lineas anteriores");
 
-        mockMvc.perform(get("/api/carrito/" + id()))
+        mockMvc.perform(autenticado(get("/api/carrito/" + id())))
                 .andExpect(jsonPath("$.detalles.length()").value(2));
     }
 
@@ -286,8 +300,8 @@ class PedidoIT {
         yerba.setDisponible(false);
         productoRepository.save(yerba);
 
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje")
                         .value(org.hamcrest.Matchers.containsString("Yerba IT")));
@@ -300,14 +314,14 @@ class PedidoIT {
     void historial() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 100);
         alCarrito(yerba, 2);
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)));
 
         alCarrito(yerba, 1);
-        mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION));
+        mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)));
 
-        mockMvc.perform(get("/api/pedidos/usuario/" + id()))
+        mockMvc.perform(autenticado(get("/api/pedidos/usuario/" + id())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].detalles.length()").value(1));
@@ -316,6 +330,8 @@ class PedidoIT {
     @Test
     @DisplayName("GET /pedidos/{id} inexistente devuelve 404")
     void pedidoInexistente() throws Exception {
+        // PedidoService.obtener busca el pedido antes de chequear propiedad: un id
+        // que no existe da 404 igual, sin necesitar ningun token.
         mockMvc.perform(get("/api/pedidos/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("No existe Pedido con id 999999"));
@@ -326,12 +342,13 @@ class PedidoIT {
     void elComprobanteNoSeEditaNiSeBorra() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
         alCarrito(yerba, 1);
-        String respuesta = mockMvc.perform(post("/api/pedidos/usuario/" + id())
-                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+        String respuesta = mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
                 .andReturn().getResponse().getContentAsString();
         int idPedido = Integer.parseInt(respuesta.split("\"idPedido\":")[1].split(",")[0]);
 
-        // 405 Method Not Allowed: la ruta existe pero el verbo no esta soportado.
+        // 405 Method Not Allowed: la ruta existe pero el verbo no esta soportado,
+        // lo resuelve el dispatcher antes de llegar a ningun chequeo de sesion.
         mockMvc.perform(delete("/api/pedidos/" + idPedido))
                 .andExpect(status().isMethodNotAllowed());
         mockMvc.perform(put("/api/pedidos/" + idPedido)

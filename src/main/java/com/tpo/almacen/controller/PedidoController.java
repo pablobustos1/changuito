@@ -2,6 +2,7 @@ package com.tpo.almacen.controller;
 
 import com.tpo.almacen.dto.PedidoDTO;
 import com.tpo.almacen.dto.request.ConfirmarPedidoRequest;
+import com.tpo.almacen.security.ContextoAutenticacion;
 import com.tpo.almacen.service.PedidoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,6 +20,15 @@ import java.util.List;
  * carrito (DISENO.md §4). Tampoco hay PUT ni DELETE — un pedido confirmado es un
  * comprobante y no se edita ni se borra (CONTEXTO_NEGOCIO.md §6). Las
  * operaciones que faltan faltan a proposito.</p>
+ *
+ * <p>Permisos (Etapa 2): {@code confirmar} e {@code historial} son del
+ * propio usuario o un Administrador (mismo {@code idUsuario} en la URL que
+ * valida {@code CarritoController}). {@code listarTodos} es solo
+ * Administrador — es el historial de ventas de todas las cuentas, lo que
+ * necesita la pantalla de administracion. {@code obtener} no tiene
+ * {@code idUsuario} en la URL, asi que la verificacion de dueno la hace
+ * {@link PedidoService#obtener}, despues de cargar el pedido y saber de
+ * quien es.</p>
  */
 @RestController
 @RequestMapping("/api/pedidos")
@@ -39,9 +49,10 @@ public class PedidoController {
      * {@code Location}.</p>
      */
     @PostMapping("/usuario/{idUsuario}")
-    @Operation(summary = "Confirma el carrito y genera el pedido")
+    @Operation(summary = "Confirma el carrito y genera el pedido (el propio usuario o un Administrador)")
     public ResponseEntity<PedidoDTO> confirmar(@PathVariable Integer idUsuario,
                                                @Valid @RequestBody ConfirmarPedidoRequest datos) {
+        ContextoAutenticacion.exigirPropioOAdministrador(idUsuario);
         PedidoDTO pedido = pedidoService.confirmar(idUsuario, datos);
         return ResponseEntity
                 .created(URI.create("/api/pedidos/" + pedido.idPedido()))
@@ -49,19 +60,21 @@ public class PedidoController {
     }
 
     @GetMapping("/usuario/{idUsuario}")
-    @Operation(summary = "Historial de compras de un usuario")
+    @Operation(summary = "Historial de compras de un usuario (el propio usuario o un Administrador)")
     public List<PedidoDTO> historial(@PathVariable Integer idUsuario) {
+        ContextoAutenticacion.exigirPropioOAdministrador(idUsuario);
         return pedidoService.historial(idUsuario);
     }
 
     @GetMapping
-    @Operation(summary = "Lista todos los pedidos")
+    @Operation(summary = "Lista todos los pedidos (Administrador)")
     public List<PedidoDTO> listarTodos() {
+        ContextoAutenticacion.exigirAdministrador();
         return pedidoService.listarTodos();
     }
 
     @GetMapping("/{idPedido}")
-    @Operation(summary = "Obtiene un pedido por id")
+    @Operation(summary = "Obtiene un pedido por id (el dueno del pedido o un Administrador)")
     public PedidoDTO obtener(@PathVariable Integer idPedido) {
         return pedidoService.obtener(idPedido);
     }

@@ -2,6 +2,7 @@ package com.tpo.almacen.controller;
 
 import com.tpo.almacen.dto.request.CategoriaRequest;
 import com.tpo.almacen.model.Categoria;
+import com.tpo.almacen.security.ContextoAutenticacion;
 import com.tpo.almacen.service.CategoriaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,6 +19,10 @@ import java.util.List;
  * <p>Devuelve la entidad directamente y no un DTO: {@code DISENO.md} §5.2 no
  * define un CategoriaDTO, y la entidad no tiene relaciones LAZY que resolver ni
  * campos que ocultar. Agregar un DTO aca seria una capa sin proposito.</p>
+ *
+ * <p>Permisos (Etapa 2): {@code listar} y {@code obtener} son publicos (el
+ * catalogo se filtra por categoria sin sesion). {@code crear},
+ * {@code actualizar} y {@code eliminar} exigen rol Administrador.</p>
  */
 @RestController
 @RequestMapping("/api/categorias")
@@ -43,8 +48,9 @@ public class CategoriaController {
     }
 
     @PostMapping
-    @Operation(summary = "Crea una categoria")
+    @Operation(summary = "Crea una categoria (Administrador)")
     public ResponseEntity<Categoria> crear(@Valid @RequestBody CategoriaRequest datos) {
+        ContextoAutenticacion.exigirAdministrador();
         Categoria creada = categoriaService.crear(datos);
         // 201 con Location: el cliente recibe la URL del recurso nuevo.
         return ResponseEntity
@@ -53,15 +59,17 @@ public class CategoriaController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Modifica una categoria existente")
+    @Operation(summary = "Modifica una categoria existente (Administrador)")
     public Categoria actualizar(@PathVariable Integer id,
                                 @Valid @RequestBody CategoriaRequest datos) {
+        ContextoAutenticacion.exigirAdministrador();
         return categoriaService.actualizar(id, datos);
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Elimina una categoria, si no tiene productos asignados")
+    @Operation(summary = "Elimina una categoria, si no tiene productos asignados (Administrador)")
     public ResponseEntity<Void> eliminar(@PathVariable Integer id) {
+        ContextoAutenticacion.exigirAdministrador();
         categoriaService.eliminar(id);
         return ResponseEntity.noContent().build();
     }

@@ -10,6 +10,7 @@ import com.tpo.almacen.model.*;
 import com.tpo.almacen.repository.CarritoRepository;
 import com.tpo.almacen.repository.MedioPagoRepository;
 import com.tpo.almacen.repository.PedidoRepository;
+import com.tpo.almacen.security.ContextoAutenticacion;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -161,10 +162,19 @@ public class PedidoService {
                 .toList();
     }
 
+    /**
+     * No hay {@code idUsuario} en esta ruta para verificar antes de consultar
+     * (a diferencia de {@code CarritoController}): por eso el pedido se carga
+     * primero y la propiedad se verifica despues, con el {@code idUsuario}
+     * que ya trae el comprobante. Pedir el pedido de otra cuenta por id
+     * directo responde 403, no 404: el recurso existe, solo que no es suyo.
+     */
     @Transactional(readOnly = true)
     public PedidoDTO obtener(Integer idPedido) {
-        return PedidoDTO.desdeEntidad(pedidoRepository.findById(idPedido)
+        PedidoDTO pedido = PedidoDTO.desdeEntidad(pedidoRepository.findById(idPedido)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Pedido", idPedido)));
+        ContextoAutenticacion.exigirPropioOAdministrador(pedido.idUsuario());
+        return pedido;
     }
 
     @Transactional(readOnly = true)

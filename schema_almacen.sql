@@ -181,3 +181,19 @@ CREATE TABLE MOVIMIENTOSTOCK (
     CONSTRAINT fk_mov_producto
         FOREIGN KEY (idProducto) REFERENCES PRODUCTO(idProducto)
 );
+
+-- AGREGADO respecto del script original (Etapa 2).
+-- Justificación: recuperación de contraseña sin sesión por link enviado al
+-- email. Se guarda el hash SHA-256 del token, nunca el valor en claro (igual
+-- motivo que USUARIO.contrasena, con un hash más rápido porque el token no lo
+-- elige una persona y ya nace con suficiente entropía).
+CREATE TABLE TOKENRESETCONTRASENA (
+    idToken INT AUTO_INCREMENT PRIMARY KEY,
+    tokenHash VARCHAR(64) NOT NULL UNIQUE,
+    idUsuario INT NOT NULL,
+    creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expiracion DATETIME NOT NULL,
+    usado BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_tokenreset_usuario
+        FOREIGN KEY (idUsuario) REFERENCES USUARIO(idUsuario)
+);
