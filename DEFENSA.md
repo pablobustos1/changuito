@@ -10,6 +10,106 @@ que se puede abrir durante la defensa.
 
 ---
 
+## Mapa de carpetas y tres recorridos completos (versión integrada)
+
+> Esta sección se agregó en el refactor posterior a la integración con el
+> frontend real de `changuito-frontend` (ver `ENDPOINTS.md`). Complementa el
+> resto de la guía con el camino completo, clic a base, de tres operaciones
+> concretas.
+
+### Carpetas principales — `changuito` (este repo)
+
+| Paquete | Responsabilidad |
+|---|---|
+| `controller/` | Recibe el HTTP, valida permisos con `ContextoAutenticacion`, delega en un Service |
+| `service/` | Las reglas de negocio |
+| `repository/` | Interfaces `JpaRepository`, sin SQL a mano |
+| `model/` | Entidades `@Entity` |
+| `dto/` (+ `dto/request/`) | Lo que viaja hacia afuera/adentro |
+| `security/` | `ContextoAutenticacion`, `JwtAuthFilter`, `JwtService` |
+| `exception/` | Excepciones del dominio y su traducción a HTTP (`ManejadorGlobalErrores`) |
+| `console/` | Segundo cliente de los mismos Services (menú de texto) |
+
+### Carpetas principales — `changuito-frontend`
+
+| Carpeta | Contenido |
+|---|---|
+| `src/pages/` (+ `admin/`) | Una pantalla por ruta |
+| `src/components/` | Piezas reusadas, por dominio (`ui/`, `catalogo/`, `carrito/`, `compra/`, `admin/`) |
+| `src/context/` | `AuthContext.jsx`, `CartContext.jsx` |
+| `src/services/` | Un archivo por Controller de este repo (`productosService`↔`ProductoController`, `categoriasService`↔`CategoriaController`, `carritoService`↔`CarritoController`, `pedidosService`↔`PedidoController`, `authService`↔`AuthController`, `usuarioService`↔`UsuarioController`) |
+
+### Recorrido 1 — Confirmar una compra y verla en los dos historiales
+
+1. Frontend: `src/pages/FinalizarCompra.jsx`, función `manejarSubmit` →
+   `pedidosService.confirmar(idUsuario, { direccion })` →
+   **`POST /api/pedidos/usuario/{idUsuario}`**.
+2. **`PedidoController.confirmar`** — valida
+   `ContextoAutenticacion.exigirPropioOAdministrador(idUsuario)`, delega en
+   **`PedidoService.confirmar(idUsuario, datos)`**.
+3. `PedidoService.confirmar`, una sola `@Transactional`: valida el carrito
+   (`validarDisponibilidadDeTodoElCarrito`), arma el pedido con
+   `PedidoFactory.crearDesdeCarrito`, lo marca `ESTADO_PAGADO` y lo guarda
+   con **`PedidoRepository.save`**; por cada línea descuenta stock con
+   `ProductoService.descontarStock` y registra un `MovimientoStock` de
+   salida con `MovimientoStockService.registrarSalida`; por último vacía el
+   carrito (`Carrito.vaciar()` + `CarritoRepository.save`).
+4. **Historial del comprador**: frontend `src/pages/MisPedidos.jsx` →
+   `pedidosService.listarPorUsuario` → **`GET /api/pedidos/usuario/{idUsuario}`**
+   → **`PedidoController.historial`** → **`PedidoService.historial`** →
+   **`PedidoRepository.findByUsuario_IdUsuarioOrderByFechaDesc`**.
+5. **Historial del administrador**: frontend
+   `src/pages/admin/ListadoPedidos.jsx` → `pedidosService.listarTodos` →
+   **`GET /api/pedidos`** → **`PedidoController.listarTodos`** (exige
+   `exigirAdministrador()`) → **`PedidoService.listarTodos`** →
+   **`PedidoRepository.findAll`**.
+
+Se valida: permisos en `ContextoAutenticacion`; stock/disponibilidad de
+cada línea en `validarDisponibilidadDeTodoElCarrito` antes de tocar nada.
+Se guarda/consulta: `Pedido`, `DetallePedido` (precio congelado) y un
+`MovimientoStock` por línea vendida.
+
+### Recorrido 2 — Editar el perfil
+
+1. Frontend: `src/pages/MiPerfil.jsx`, función `manejarSubmitDatos` →
+   `AuthContext.actualizarPerfil(datos)` →
+   `usuarioService.actualizarPerfil(idUsuario, datos)` →
+   **`PUT /api/usuarios/{idUsuario}`**.
+2. **`UsuarioController.actualizarPerfil`** — valida
+   `exigirPropioOAdministrador(id)`, delega en
+   **`UsuarioService.actualizarPerfil(id, datos)`**.
+3. `UsuarioService.actualizarPerfil` busca la entidad con `buscarEntidad(id)`,
+   pisa nombre/apellido/teléfono (nunca email ni rol) y guarda con
+   **`UsuarioRepository.save`**.
+
+Cambio de contraseña: mismo patrón, `UsuarioController.cambiarContrasena` →
+`UsuarioService.cambiarContrasena`, que valida la contraseña actual con
+`PasswordEncoder.matches` antes de guardar la nueva con
+`passwordEncoder.encode`.
+
+Recuperación por mail (la otra mitad de este recorrido, sin sesión):
+`AuthController.olvideContrasena` → `RestablecerContrasenaService.solicitar`
+(genera un token de 256 bits, guarda su hash SHA-256 en
+`TokenResetContrasena`, lo manda por `EmailService.enviarLinkDeReset`) y
+`AuthController.restablecerContrasena` → `RestablecerContrasenaService.restablecer`
+(verifica el hash y que el token no esté usado ni vencido, fija la
+contraseña nueva).
+
+### Recorrido 3 — Dar de baja un producto desde el admin
+
+1. Frontend: `src/pages/admin/ListadoProductos.jsx`, función
+   `confirmarEliminacion` → `productosService.eliminar(idProducto)` →
+   **`DELETE /api/productos/{idProducto}`**.
+2. **`ProductoController.darDeBaja`** — exige
+   `ContextoAutenticacion.exigirAdministrador()`, delega en
+   **`ProductoService.darDeBaja(id)`**.
+3. `ProductoService.darDeBaja` busca la entidad, rechaza si ya estaba de
+   baja, pone `disponible = false` y guarda con **`ProductoRepository.save`**
+   — nunca borra la fila: los `DetallePedido` de comprobantes ya emitidos
+   la referencian.
+
+---
+
 ## Arquitectura
 
 **¿Por qué dividieron el proyecto en estas capas?**
