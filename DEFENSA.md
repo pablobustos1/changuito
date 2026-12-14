@@ -45,7 +45,8 @@ que se puede abrir durante la defensa.
    `pedidosService.confirmar(idUsuario, { direccion })` →
    **`POST /api/pedidos/usuario/{idUsuario}`**.
 2. **`PedidoController.confirmar`** — valida
-   `ContextoAutenticacion.exigirPropioOAdministrador(idUsuario)`, delega en
+   `ContextoAutenticacion.exigirPropio(idUsuario)` (ni siquiera un
+   Administrador puede confirmar el carrito de otra cuenta), delega en
    **`PedidoService.confirmar(idUsuario, datos)`**.
 3. `PedidoService.confirmar`, una sola `@Transactional`: valida el carrito
    (`validarDisponibilidadDeTodoElCarrito`), arma el pedido con
@@ -62,7 +63,8 @@ que se puede abrir durante la defensa.
    `src/pages/admin/ListadoPedidos.jsx` → `pedidosService.listarTodos` →
    **`GET /api/pedidos`** → **`PedidoController.listarTodos`** (exige
    `exigirAdministrador()`) → **`PedidoService.listarTodos`** →
-   **`PedidoRepository.findAll`**.
+   **`PedidoRepository.findAllByOrderByFechaDesc`** (mismo orden que el
+   historial de un usuario).
 
 Se valida: permisos en `ContextoAutenticacion`; stock/disponibilidad de
 cada línea en `validarDisponibilidadDeTodoElCarrito` antes de tocar nada.
@@ -107,6 +109,23 @@ contraseña nueva).
    baja, pone `disponible = false` y guarda con **`ProductoRepository.save`**
    — nunca borra la fila: los `DetallePedido` de comprobantes ya emitidos
    la referencian.
+
+### Recorrido 3b — Reactivar un producto desactivado
+
+1. Frontend: `src/pages/admin/ListadoProductos.jsx` (botón "Activar" en la
+   fila de un producto con `disponible: false`) → `productosService.activar(id)`
+   → **`PATCH /api/productos/{id}/activar`**.
+2. **`ProductoController.activar`** — exige
+   `ContextoAutenticacion.exigirAdministrador()`, delega en
+   **`ProductoService.activar(id)`**.
+3. `ProductoService.activar` busca la entidad, rechaza con 409 si ya estaba
+   disponible o si el stock está en cero (no tiene sentido publicar algo sin
+   stock), pone `disponible = true` y guarda con `ProductoRepository.save`.
+
+Mientras un producto está desactivado, dos pantallas lo frenan ademas del
+botón: `ModificarProducto.jsx` muestra un aviso en vez del formulario, y el
+propio `ProductoService.actualizar` rechaza el `PUT` con 409 aunque alguien
+entre por URL directa — la regla está en el Service, no solo en la pantalla.
 
 ---
 

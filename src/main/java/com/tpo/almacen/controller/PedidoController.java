@@ -21,14 +21,15 @@ import java.util.List;
  * comprobante y no se edita ni se borra (CONTEXTO_NEGOCIO.md §6). Las
  * operaciones que faltan faltan a proposito.</p>
  *
- * <p>Permisos (Etapa 2): {@code confirmar} e {@code historial} son del
- * propio usuario o un Administrador (mismo {@code idUsuario} en la URL que
- * valida {@code CarritoController}). {@code listarTodos} es solo
- * Administrador — es el historial de ventas de todas las cuentas, lo que
- * necesita la pantalla de administracion. {@code obtener} no tiene
- * {@code idUsuario} en la URL, asi que la verificacion de dueno la hace
- * {@link PedidoService#obtener}, despues de cargar el pedido y saber de
- * quien es.</p>
+ * <p>Permisos (Etapa 2): {@code confirmar} es solo del propio usuario — un
+ * Administrador no compra en nombre de otro (mismo {@code idUsuario} en la
+ * URL que valida {@code CarritoController}). {@code historial} si admite
+ * Administrador, para que pueda revisar el historial de cualquier cuenta.
+ * {@code listarTodos} es solo Administrador — es el historial de ventas de
+ * todas las cuentas, lo que necesita la pantalla de administracion.
+ * {@code obtener} no tiene {@code idUsuario} en la URL, asi que la
+ * verificacion de dueno la hace {@link PedidoService#obtener}, despues de
+ * cargar el pedido y saber de quien es.</p>
  */
 @RestController
 @RequestMapping("/api/pedidos")
