@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -401,5 +402,39 @@ class PedidoIT {
                 .andExpect(status().isMethodNotAllowed());
 
         assertTrue(pedidoRepository.findById(idPedido).isPresent());
+    }
+
+    @Test
+    @DisplayName("GET /pedidos (historial admin) ordena del mas reciente al mas antiguo")
+    void historialAdminOrdenaPorFecha() throws Exception {
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 1);
+        String respuestaViejo = mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
+                .andReturn().getResponse().getContentAsString();
+        int idViejo = Integer.parseInt(respuestaViejo.split("\"idPedido\":")[1].split(",")[0]);
+
+        alCarrito(yerba, 1);
+        String respuestaNuevo = mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
+                .andReturn().getResponse().getContentAsString();
+        int idNuevo = Integer.parseInt(respuestaNuevo.split("\"idPedido\":")[1].split(",")[0]);
+
+        // Los dos se confirman en el mismo instante de prueba: se fuerza una
+        // diferencia de fecha clara para no depender de la precision de reloj.
+        Pedido viejo = pedidoRepository.findById(idViejo).orElseThrow();
+        viejo.setFecha(LocalDateTime.now().minusHours(2));
+        pedidoRepository.save(viejo);
+        Pedido nuevo = pedidoRepository.findById(idNuevo).orElseThrow();
+        nuevo.setFecha(LocalDateTime.now().minusHours(1));
+        pedidoRepository.save(nuevo);
+
+        String historial = mockMvc.perform(comoAdministrador(get("/api/pedidos")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertTrue(historial.indexOf("\"idPedido\":" + idNuevo)
+                < historial.indexOf("\"idPedido\":" + idViejo),
+                "El pedido mas nuevo tiene que listarse antes que el mas viejo");
     }
 }

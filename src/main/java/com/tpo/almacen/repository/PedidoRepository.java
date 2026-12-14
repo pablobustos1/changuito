@@ -21,4 +21,7 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
 
     /** Listado por estado, para el administrador. */
     List<Pedido> findByEstadoIgnoreCaseOrderByFechaDesc(String estado);
+
+    /** Historial de ventas completo, para el administrador: mismo orden que el de un usuario. */
+    List<Pedido> findAllByOrderByFechaDesc();
 }

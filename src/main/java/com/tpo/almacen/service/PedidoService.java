@@ -185,6 +185,6 @@ public class PedidoService {
 
     @Transactional(readOnly = true)
     public List<PedidoDTO> listarTodos() {
-        return pedidoRepository.findAll().stream().map(PedidoDTO::desdeEntidad).toList();
+        return pedidoRepository.findAllByOrderByFechaDesc().stream().map(PedidoDTO::desdeEntidad).toList();
     }
 }
