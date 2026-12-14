@@ -162,6 +162,22 @@ class ProductoIT {
     }
 
     @Test
+    @DisplayName("PUT sobre un producto desactivado devuelve 409")
+    void rechazaModificarUnProductoDesactivado() throws Exception {
+        Producto desactivado = guardar("Desactivado IT", "100.00", 5, false);
+
+        mockMvc.perform(admin(put("/api/productos/" + desactivado.getIdProducto())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpoProducto("Renombrado IT", "150.00", 5))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje")
+                        .value(org.hamcrest.Matchers.containsString("desactivado")));
+
+        Producto sinCambios = productoRepository.findById(desactivado.getIdProducto()).orElseThrow();
+        assertEquals("Desactivado IT", sinCambios.getNombre(), "No debe haberse modificado");
+    }
+
+    @Test
     @DisplayName("PUT ignora el stock enviado: solo cambia por eventos de negocio")
     void actualizarIgnoraElStock() throws Exception {
         Producto producto = guardar("Original IT", "100.00", 7, true);

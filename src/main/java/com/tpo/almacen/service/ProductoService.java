@@ -158,6 +158,11 @@ public class ProductoService {
     @Transactional
     public ProductoDTO actualizar(Integer id, ProductoRequest datos) {
         Producto producto = buscarEntidad(id);
+        if (!Boolean.TRUE.equals(producto.getDisponible())) {
+            throw new ReglaNegocioException(
+                    "El producto '" + producto.getNombre()
+                            + "' esta desactivado: activalo antes de modificarlo");
+        }
         Categoria categoria = categoriaService.obtener(datos.idCategoria());
 
         producto.setNombre(datos.nombre());
