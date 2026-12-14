@@ -1,5 +1,6 @@
 package com.tpo.almacen.service;
 
+import com.tpo.almacen.config.CargaInicial;
 import com.tpo.almacen.dto.CarritoDTO;
 import com.tpo.almacen.dto.request.ActualizarCantidadRequest;
 import com.tpo.almacen.dto.request.AgregarAlCarritoRequest;
@@ -167,9 +168,30 @@ public class CarritoService {
 
     // ---------------------------------------------------------------- APOYO
 
-    /** Reutiliza el carrito del usuario, o crea el primero. */
+    /**
+     * Un Administrador gestiona el catalogo, no compra (CONTEXTO_NEGOCIO.md
+     * §2). Se corta aca, en el primer paso real de armar una compra: sin
+     * esto, ninguna linea llegaria nunca al carrito de una cuenta
+     * Administrador. Paquete-visible porque {@link PedidoService} la usa
+     * tambien, como segunda barrera antes de confirmar.
+     */
+    void exigirNoSerAdministrador(Usuario usuario) {
+        if (CargaInicial.ROL_ADMINISTRADOR.equalsIgnoreCase(usuario.getRol().getTipo())) {
+            throw new ReglaNegocioException(
+                    "Los administradores no pueden comprar. Iniciá sesión con una cuenta de Cliente.");
+        }
+    }
+
+    /**
+     * Reutiliza el carrito del usuario, o crea el primero.
+     *
+     * <p>La verificacion va antes de crear nada: si no, una cuenta
+     * Administrador terminaria con un carrito vacio en la base aunque la
+     * linea nunca llegue a agregarse.</p>
+     */
     private Carrito obtenerOCrear(Integer idUsuario) {
         Usuario usuario = usuarioService.buscarEntidad(idUsuario);
+        exigirNoSerAdministrador(usuario);
         return carritoRepository.findByUsuario_IdUsuario(idUsuario)
                 .orElseGet(() -> carritoRepository.save(new Carrito(usuario)));
     }

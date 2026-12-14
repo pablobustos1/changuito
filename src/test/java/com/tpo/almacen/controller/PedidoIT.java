@@ -217,6 +217,34 @@ class PedidoIT {
     }
 
     @Test
+    @DisplayName("Confirmar rechaza el carrito de una cuenta Administrador")
+    void administradorNoPuedeConfirmar() throws Exception {
+        // El carrito se arma por fuera de la API (CarritoService.agregarProducto
+        // ya rechaza esto antes): esto prueba que PedidoService.confirmar
+        // tambien corta, por si alguna vez el carrito llega con lineas.
+        Rol administrador = rolRepository.findByTipo("Administrador").orElseThrow();
+        Usuario admin = usuarioRepository.save(new Usuario(
+                "Admin", "IT", "admin.pedido.it@mail.com", "1155550002", "$2a$10$hash", administrador));
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+
+        Carrito carrito = new Carrito(admin);
+        carrito.agregarDetalle(new DetalleCarrito(yerba, 1, new BigDecimal("1000.00")));
+        carrito.setSumaTotal(new BigDecimal("1000.00"));
+        carritoRepository.save(carrito);
+
+        long pedidosAntes = pedidoRepository.count();
+
+        mockMvc.perform(post("/api/pedidos/usuario/" + admin.getIdUsuario())
+                        .header("Authorization", "Bearer " + jwtService.generar(admin.getIdUsuario(), "Administrador"))
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje")
+                        .value(org.hamcrest.Matchers.containsString("no pueden comprar")));
+
+        assertEquals(pedidosAntes, pedidoRepository.count(), "No debe haberse generado ningun pedido");
+    }
+
+    @Test
     @DisplayName("Confirmar sin carrito devuelve 404")
     void sinCarrito() throws Exception {
         mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())

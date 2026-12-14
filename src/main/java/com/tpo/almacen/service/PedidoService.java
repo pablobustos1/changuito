@@ -88,6 +88,12 @@ public class PedidoService {
     public PedidoDTO confirmar(Integer idUsuario, ConfirmarPedidoRequest datos) {
         Carrito carrito = carritoService.buscarEntidad(idUsuario);
 
+        // Segunda barrera: CarritoService.agregarProducto ya corta esto antes,
+        // asi que en los hechos el carrito de un Administrador nunca tiene
+        // lineas. Repetirlo aca da un mensaje claro en vez de "carrito vacio"
+        // si de algun modo se llega igual.
+        carritoService.exigirNoSerAdministrador(carrito.getUsuario());
+
         if (carrito.getDetalles().isEmpty()) {
             throw new ReglaNegocioException("El carrito esta vacio, no hay nada que confirmar");
         }

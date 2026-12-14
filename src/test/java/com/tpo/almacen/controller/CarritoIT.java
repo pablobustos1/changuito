@@ -199,6 +199,26 @@ class CarritoIT {
     }
 
     @Test
+    @DisplayName("Un Administrador no puede agregar productos a su propio carrito")
+    void administradorNoPuedeComprar() throws Exception {
+        Rol administrador = rolRepository.findByTipo("Administrador").orElseThrow();
+        Usuario admin = usuarioRepository.save(new Usuario(
+                "Admin", "IT", "admin.carrito.it@mail.com", "1155550001", "$2a$10$hash", administrador));
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+
+        mockMvc.perform(post("/api/carrito/" + admin.getIdUsuario() + "/items")
+                        .header("Authorization", "Bearer " + jwtService.generar(admin.getIdUsuario(), "Administrador"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(agregar(yerba.getIdProducto(), 1)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje")
+                        .value(org.hamcrest.Matchers.containsString("no pueden comprar")));
+
+        assertTrue(carritoRepository.findByUsuario_IdUsuario(admin.getIdUsuario()).isEmpty(),
+                "No debe quedar ningun carrito creado para la cuenta Administrador");
+    }
+
+    @Test
     @DisplayName("Agregar cantidad cero devuelve 400")
     void cantidadCeroEsInvalida() throws Exception {
         Producto yerba = producto("Yerba IT", "1000.00", 10);
