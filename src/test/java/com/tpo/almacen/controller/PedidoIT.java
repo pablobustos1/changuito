@@ -245,6 +245,23 @@ class PedidoIT {
     }
 
     @Test
+    @DisplayName("Confirmar rechaza a un Administrador que confirma el carrito de otro Cliente")
+    void administradorNoPuedeConfirmarElCarritoDeOtroCliente() throws Exception {
+        // La compra es un acto estrictamente personal del dueno del carrito:
+        // ni siquiera un Administrador puede confirmarla en su nombre.
+        Producto yerba = producto("Yerba IT", "1000.00", 10);
+        alCarrito(yerba, 1);
+
+        long pedidosAntes = pedidoRepository.count();
+
+        mockMvc.perform(comoAdministrador(post("/api/pedidos/usuario/" + id())
+                        .contentType(MediaType.APPLICATION_JSON).content(DIRECCION)))
+                .andExpect(status().isForbidden());
+
+        assertEquals(pedidosAntes, pedidoRepository.count(), "No debe haberse generado ningun pedido");
+    }
+
+    @Test
     @DisplayName("Confirmar sin carrito devuelve 404")
     void sinCarrito() throws Exception {
         mockMvc.perform(autenticado(post("/api/pedidos/usuario/" + id())

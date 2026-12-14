@@ -49,10 +49,10 @@ public class PedidoController {
      * {@code Location}.</p>
      */
     @PostMapping("/usuario/{idUsuario}")
-    @Operation(summary = "Confirma el carrito y genera el pedido (el propio usuario o un Administrador)")
+    @Operation(summary = "Confirma el carrito y genera el pedido (solo el propio usuario, un Administrador no puede comprar en su nombre)")
     public ResponseEntity<PedidoDTO> confirmar(@PathVariable Integer idUsuario,
                                                @Valid @RequestBody ConfirmarPedidoRequest datos) {
-        ContextoAutenticacion.exigirPropioOAdministrador(idUsuario);
+        ContextoAutenticacion.exigirPropio(idUsuario);
         PedidoDTO pedido = pedidoService.confirmar(idUsuario, datos);
         return ResponseEntity
                 .created(URI.create("/api/pedidos/" + pedido.idPedido()))

@@ -89,4 +89,20 @@ public final class ContextoAutenticacion {
             throw new AccesoDenegadoException("No podés acceder a datos de otra cuenta");
         }
     }
+
+    /**
+     * 401/403 si no hay sesion o si quien pide no es exactamente el dueno de
+     * {@code idUsuarioDelRecurso} — a diferencia de
+     * {@link #exigirPropioOAdministrador}, sin excepcion para Administrador.
+     *
+     * <p>Para operaciones estrictamente personales: confirmar una compra es
+     * un acto del Cliente dueño del carrito, no algo que un Administrador
+     * pueda hacer en su nombre (CONTEXTO_NEGOCIO.md §2).</p>
+     */
+    public static void exigirPropio(Integer idUsuarioDelRecurso) {
+        exigirAutenticado();
+        if (!idUsuarioActual().equals(idUsuarioDelRecurso)) {
+            throw new AccesoDenegadoException("No podés acceder a datos de otra cuenta");
+        }
+    }
 }
