@@ -42,6 +42,9 @@ public class DatosDemo implements CommandLineRunner {
     public static final String EMAIL_ADMIN = "admin@changuito.com";
     public static final String CONTRASENA_DEMO = "changuito123";
 
+    /** src/main/resources/static/img/productos — fotos reales, de uso libre. */
+    private static final String IMG_PRODUCTOS = "/img/productos/";
+
     private final UsuarioRepository usuarioRepository;
     private final RolRepository rolRepository;
     private final CategoriaRepository categoriaRepository;
@@ -113,11 +116,16 @@ public class DatosDemo implements CommandLineRunner {
         Categoria panaderia = categorias.get(4);
 
         productoRepository.saveAll(List.of(
-                producto("Yerba mate 1kg", "Tradicional con palo", "4850.00", 40, almacen),
-                producto("Arroz largo fino 1kg", "Grano entero", "1980.00", 60, almacen),
-                producto("Fideos guiseros 500g", "Codito", "1450.00", 35, almacen),
-                producto("Aceite de girasol 900ml", "Botella", "3200.00", 25, almacen),
-                producto("Azucar 1kg", "Refinada", "1750.00", 50, almacen),
+                producto("Yerba mate 1kg", "Tradicional con palo", "4850.00", 40, almacen,
+                        IMG_PRODUCTOS + "yerba-mate.jpg"),
+                producto("Arroz largo fino 1kg", "Grano entero", "1980.00", 60, almacen,
+                        IMG_PRODUCTOS + "arroz.jpg"),
+                producto("Fideos guiseros 500g", "Codito", "1450.00", 35, almacen,
+                        IMG_PRODUCTOS + "fideos-guiseros.jpg"),
+                producto("Aceite de girasol 900ml", "Botella", "3200.00", 25, almacen,
+                        IMG_PRODUCTOS + "aceite-girasol.jpg"),
+                producto("Azucar 1kg", "Refinada", "1750.00", 50, almacen,
+                        IMG_PRODUCTOS + "azucar.jpg"),
 
                 producto("Gaseosa cola 2.25L", "Botella retornable", "3400.00", 30, bebidas),
                 producto("Agua mineral 2L", "Sin gas", "1500.00", 45, bebidas),
@@ -137,13 +145,21 @@ public class DatosDemo implements CommandLineRunner {
                 // Casos preparados a proposito para la demostracion:
                 // uno con una sola unidad, para mostrar el despublicado automatico
                 // al comprarla, y otro agotado de entrada.
-                producto("Dulce de leche 400g", "ULTIMA UNIDAD - para demo", "3750.00", 1, almacen),
+                producto("Dulce de leche 400g", "ULTIMA UNIDAD - para demo", "3750.00", 1, almacen,
+                        IMG_PRODUCTOS + "dulce-de-leche.jpg"),
                 agotado("Cafe molido 250g", "AGOTADO - para demo", "7200.00", almacen)));
     }
 
     private Producto producto(String nombre, String detalle, String precio,
                               int stock, Categoria categoria) {
         return new Producto(nombre, detalle, new BigDecimal(precio), stock, categoria);
+    }
+
+    private Producto producto(String nombre, String detalle, String precio,
+                              int stock, Categoria categoria, String imagen) {
+        Producto p = producto(nombre, detalle, precio, stock, categoria);
+        p.setImagen(imagen);
+        return p;
     }
 
     private Producto agotado(String nombre, String detalle, String precio, Categoria categoria) {

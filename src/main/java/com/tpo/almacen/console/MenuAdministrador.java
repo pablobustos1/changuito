@@ -140,7 +140,7 @@ public class MenuAdministrador {
         int idCategoria = io.leerEntero("Id de categoria");
 
         ProductoDTO creado = productoService.crear(
-                new ProductoRequest(nombre, detalle, precio, stock, idCategoria));
+                new ProductoRequest(nombre, detalle, precio, stock, idCategoria, null));
 
         io.exito("Producto creado con id " + creado.idProducto() + ".");
         if (!Boolean.TRUE.equals(creado.disponible())) {
@@ -171,9 +171,11 @@ public class MenuAdministrador {
         BigDecimal precio = io.leerDecimalValidado(f, "precio", "Nuevo precio");
         int idCategoria = io.leerEntero("Id de categoria");
 
-        // El stock que se manda da igual: ProductoService lo descarta.
+        // El stock que se manda da igual: ProductoService lo descarta. La
+        // imagen se repite tal cual porque esta pantalla no la edita, y si se
+        // mandara null borraria la que ya tenia.
         productoService.actualizar(id, new ProductoRequest(
-                nombre, detalle, precio, actual.stockActual(), idCategoria));
+                nombre, detalle, precio, actual.stockActual(), idCategoria, actual.imagen()));
 
         io.exito("Producto actualizado.");
         io.enter();

@@ -138,6 +138,7 @@ public class ProductoService {
         Producto producto = new Producto(
                 datos.nombre(), datos.detalle(), datos.precio(),
                 datos.stockActual(), categoria);
+        producto.setImagen(datos.imagen());
 
         // Un producto que nace sin stock no deberia aparecer en el catalogo.
         producto.setDisponible(datos.stockActual() > 0);
@@ -163,6 +164,7 @@ public class ProductoService {
         producto.setDetalle(datos.detalle());
         producto.setPrecio(datos.precio());
         producto.setCategoria(categoria);
+        producto.setImagen(datos.imagen());
         // producto.setStockActual(...) -- a proposito, no.
 
         return ProductoDTO.desdeEntidad(productoRepository.save(producto));

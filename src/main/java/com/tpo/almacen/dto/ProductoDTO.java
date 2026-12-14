@@ -20,7 +20,8 @@ public record ProductoDTO(
         Integer stockActual,
         Boolean disponible,
         Integer idCategoria,
-        String nombreCategoria
+        String nombreCategoria,
+        String imagen
 ) {
     /** Invocar dentro de la transaccion: {@code getCategoria()} es LAZY. */
     public static ProductoDTO desdeEntidad(Producto producto) {
@@ -32,7 +33,8 @@ public record ProductoDTO(
                 producto.getStockActual(),
                 producto.getDisponible(),
                 producto.getCategoria() != null ? producto.getCategoria().getIdCategoria() : null,
-                producto.getCategoria() != null ? producto.getCategoria().getNombre() : null
+                producto.getCategoria() != null ? producto.getCategoria().getNombre() : null,
+                producto.getImagen()
         );
     }
 }

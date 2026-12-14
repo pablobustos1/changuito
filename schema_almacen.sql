@@ -72,6 +72,12 @@ CREATE TABLE PRODUCTO (
     -- persistir ninguno de los dos estados. Es la única modificación al esquema.
     disponible BOOLEAN NOT NULL DEFAULT TRUE,
     idCategoria INT NOT NULL,
+    -- AGREGADO respecto del script original.
+    -- Justificación: foto del producto para el catálogo y la administración.
+    -- Guarda una ruta o URL (no la imagen en sí), NULL si el producto no
+    -- tiene foto cargada: todas las pantallas que la muestran ya caen al
+    -- recuadro genérico en ese caso.
+    imagen VARCHAR(255) NULL,
     CONSTRAINT fk_producto_categoria
         FOREIGN KEY (idCategoria) REFERENCES CATEGORIA(idCategoria)
 );

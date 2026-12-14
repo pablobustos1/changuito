@@ -34,6 +34,10 @@ public record ProductoRequest(
         Integer stockActual,
 
         @NotNull(message = "La categoria es obligatoria")
-        Integer idCategoria
+        Integer idCategoria,
+
+        /** Opcional: ruta o URL de la foto. {@code null} o vacio la deja sin foto. */
+        @Size(max = 255, message = "La imagen no puede superar los 255 caracteres")
+        String imagen
 ) {
 }

@@ -68,6 +68,16 @@ public class Producto {
     @JoinColumn(name = "idCategoria", nullable = false)
     private Categoria categoria;
 
+    /**
+     * Ruta o URL de la foto del producto, o {@code null} si no tiene una
+     * cargada. No es un archivo que maneje esta entidad: cuando empieza con
+     * {@code /}, el frontend la arma contra la URL del backend (que sirve
+     * {@code src/main/resources/static} en esa ruta); si es una URL completa,
+     * se usa tal cual.
+     */
+    @Column(name = "imagen", length = 255)
+    private String imagen;
+
     public Producto() {
     }
 
@@ -101,4 +111,7 @@ public class Producto {
 
     public Categoria getCategoria() { return categoria; }
     public void setCategoria(Categoria categoria) { this.categoria = categoria; }
+
+    public String getImagen() { return imagen; }
+    public void setImagen(String imagen) { this.imagen = imagen; }
 }
